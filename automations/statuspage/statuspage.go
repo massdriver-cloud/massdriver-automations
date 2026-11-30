@@ -106,7 +106,6 @@ type StatusPage struct {
 	envs      map[string]bool
 	instances map[string]*instance
 	health    map[string]*stashEntry
-	healthV2  map[string]*stashEntry
 	banners   map[string]*stashEntry
 	hist      history
 	updatedAt time.Time
@@ -147,7 +146,6 @@ func New(api *massdriver.Client, cfg *Config, stateDir, outputDir string) (*Stat
 		envs:      envs,
 		instances: map[string]*instance{},
 		health:    map[string]*stashEntry{},
-		healthV2:  map[string]*stashEntry{},
 		banners:   map[string]*stashEntry{},
 		hist:      h,
 		files:     map[string]file{},
@@ -399,7 +397,6 @@ func (s *StatusPage) apply(ev automation.Event, ent entity) string {
 	case "instance.deleted":
 		delete(s.instances, id)
 		delete(s.health, id)
-		delete(s.healthV2, id)
 		return ""
 	case "instance.moved":
 		delete(s.instances, ent.PreviousIdentifier)

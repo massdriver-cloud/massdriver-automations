@@ -253,7 +253,9 @@ func instance(id, key string, data any) Entry {
 	return Entry{Scope: Scope{Kind: "instance", ID: id}, Key: key, Format: format, Data: data}
 }
 
-func health(id, state string) Entry { return instance(id, "md/v1/health", state) }
+func health(id, state string) Entry {
+	return instance(id, "md/v1/health", map[string]any{"state": state})
+}
 
 func banner(env, level, message string) Entry {
 	return Entry{Scope: Scope{Kind: "environment", ID: env}, Key: "md/v1/banner", Format: FormatJSON,

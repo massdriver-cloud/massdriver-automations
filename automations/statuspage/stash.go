@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	healthKey   = "md/v1/health"
-	healthV2Key = "md/v2/health"
-	bannerKey   = "md/v1/banner"
+	healthKey = "md/v1/health"
+	bannerKey = "md/v1/banner"
 	// The API takes at most this many scopes in one read.
 	stashScopeLimit = 200
 )
@@ -83,10 +82,10 @@ func parseBanner(value string) (message, level string, ok bool) {
 	return b.Message, b.Level, true
 }
 
-// parseHealthV2 reads the JSON value of md/v2/health as the md/v1/health word that gives the same status. A set
-// color decides: red is down, amber is degraded, and every other color is healthy. Without a color, the state
-// is read as an md/v1/health word.
-func parseHealthV2(value string) (string, bool) {
+// parseHealth reads the JSON value of md/v1/health as the health word that gives the same status. A set color
+// decides, as it does for the dot in Massdriver: red is down, amber is degraded, and every other color is healthy.
+// Without a color, the state is the word. A value without a state shows nothing.
+func parseHealth(value string) (string, bool) {
 	var h struct {
 		State string `json:"state"`
 		Color string `json:"color"`
@@ -106,14 +105,14 @@ func parseHealthV2(value string) (string, bool) {
 }
 
 func newStashEntry(key, value string, setAt time.Time, expires *time.Time) stashEntry {
-	e := stashEntry{Value: strings.ToLower(strings.TrimSpace(value)), SetAt: setAt}
+	var e stashEntry
 	switch key {
+	case healthKey:
+		word, ok := parseHealth(value)
+		e = stashEntry{Value: word, SetAt: setAt, Deleted: !ok}
 	case bannerKey:
 		msg, level, ok := parseBanner(value)
 		e = stashEntry{Value: msg, Level: level, SetAt: setAt, Deleted: !ok}
-	case healthV2Key:
-		word, ok := parseHealthV2(value)
-		e = stashEntry{Value: word, SetAt: setAt, Deleted: !ok}
 	}
 	if expires != nil {
 		e.Expires = *expires
@@ -137,7 +136,7 @@ type apiStashEntry struct {
 func (s *StatusPage) stashKeys() []string {
 	var keys []string
 	if s.cfg.Stash.Health {
-		keys = append(keys, healthKey, healthV2Key)
+		keys = append(keys, healthKey)
 	}
 	if s.cfg.Stash.Banners {
 		keys = append(keys, bannerKey)
@@ -229,25 +228,23 @@ func (s *StatusPage) applyStash(envID string, instances []string, entries []apiS
 		}
 		kind := strings.ToLower(e.Scope.Kind)
 		switch {
-		case isHealthKey(e.Key) && kind == "instance" && s.cfg.Stash.Health:
-			setStash(s.healthEntries(e.Key), e.Scope.ID, newStashEntry(e.Key, *e.Value, e.UpdatedAt, e.ExpiresAt), now)
+		case e.Key == healthKey && kind == "instance" && s.cfg.Stash.Health:
+			setStash(s.health, e.Scope.ID, newStashEntry(e.Key, *e.Value, e.UpdatedAt, e.ExpiresAt), now)
 		case e.Key == bannerKey && kind == "environment" && e.Scope.ID == envID && s.cfg.Stash.Banners:
 			setStash(s.banners, envID, newStashEntry(e.Key, *e.Value, e.UpdatedAt, e.ExpiresAt), now)
 		default:
 			continue
 		}
-		found[e.Key+"/"+e.Scope.ID] = true
+		found[kind+"/"+e.Scope.ID] = true
 	}
 	if s.cfg.Stash.Health {
 		for _, id := range instances {
-			for _, key := range []string{healthKey, healthV2Key} {
-				if !found[key+"/"+id] {
-					clearStash(s.healthEntries(key), id, start)
-				}
+			if !found["instance/"+id] {
+				clearStash(s.health, id, start)
 			}
 		}
 	}
-	if s.cfg.Stash.Banners && !found[bannerKey+"/"+envID] {
+	if s.cfg.Stash.Banners && !found["environment/"+envID] {
 		clearStash(s.banners, envID, start)
 	}
 }
@@ -268,11 +265,11 @@ func (s *StatusPage) applyStashEvent(ev automation.Event, ent entity) {
 	kind := strings.ToLower(ent.Scope.Kind)
 	var m map[string]*stashEntry
 	switch {
-	case isHealthKey(ent.Key) && kind == "instance" && s.cfg.Stash.Health:
+	case ent.Key == healthKey && kind == "instance" && s.cfg.Stash.Health:
 		if !s.envs[ev.Attribute("md-project")+"-"+ev.Attribute("md-environment")] {
 			return
 		}
-		m = s.healthEntries(ent.Key)
+		m = s.health
 	case ent.Key == bannerKey && kind == "environment" && s.cfg.Stash.Banners:
 		if !s.envs[ent.Scope.ID] {
 			return
@@ -294,26 +291,13 @@ func (s *StatusPage) applyStashEvent(ev automation.Event, ent entity) {
 
 // --- page ------------------------------------------------------------------
 
-func isHealthKey(key string) bool { return key == healthKey || key == healthV2Key }
-
-func (s *StatusPage) healthEntries(key string) map[string]*stashEntry {
-	if key == healthV2Key {
-		return s.healthV2
-	}
-	return s.health
-}
-
-// healthCause returns the status that an instance's health asks for. md/v2/health wins over md/v1/health, as it
-// does for the status dot in Massdriver. Missing, expired, and unknown values give none, so they never change a
-// row.
+// healthCause returns the status that an instance's md/v1/health asks for. Missing, expired, and unknown
+// values give none, so they never change a row.
 func (s *StatusPage) healthCause(i *instance, impact string, now time.Time) (cause, bool) {
 	if !s.cfg.Stash.Health {
 		return cause{}, false
 	}
-	e := s.healthV2[i.ID]
-	if !e.live(now) {
-		e = s.health[i.ID]
-	}
+	e := s.health[i.ID]
 	if !e.live(now) {
 		return cause{}, false
 	}

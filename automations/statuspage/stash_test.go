@@ -28,9 +28,11 @@ func (h *harness) poll() {
 	h.sp.render()
 }
 
-func health(id, value string, at time.Time) map[string]any {
-	return stashEntryJSON("INSTANCE", id, healthKey, value, at, nil)
+func health(id, state string, at time.Time) map[string]any {
+	return stashEntryJSON("INSTANCE", id, healthKey, healthState(state), at, nil)
 }
+
+func healthState(state string) string { return `{"state": "` + state + `"}` }
 
 func stashEvent(key, kind, id string, value any, expires *time.Time) map[string]any {
 	e := map[string]any{"key": key, "scope": map[string]any{"kind": kind, "id": id}, "format": "text", "value": value}
@@ -78,13 +80,23 @@ func TestStashHealthDownAndBackWithinOneRefresh(t *testing.T) {
 
 func TestStashHealthMapping(t *testing.T) {
 	for value, want := range map[string]string{
-		"healthy": "operational", "OK": "operational", "up": "operational",
-		"degraded": "degraded", "warning": "degraded", " Recovering ": "degraded",
-		"down": "major_outage", "failed": "major_outage", "error": "major_outage",
-		"purple": "operational", "": "operational",
+		`{"state": "healthy"}`: "operational", `{"state": "OK"}`: "operational", `{"state": "up"}`: "operational",
+		`{"state": "degraded"}`: "degraded", `{"state": "warning"}`: "degraded", `{"state": " Recovering "}`: "degraded",
+		`{"state": "down"}`: "major_outage", `{"state": "failed"}`: "major_outage", `{"state": "error"}`: "major_outage",
+		`{"state": "Rolling out"}`: "operational", `{"state": ""}`: "operational",
+		`{"state": "Failing", "color": "red"}`:  "major_outage",
+		`{"state": "Slow", "color": "amber"}`:   "degraded",
+		`{"state": "down", "color": "green"}`:   "operational",
+		`{"state": "down", "color": "blue"}`:    "operational",
+		`{"state": "down", "color": "purple"}`:  "operational",
+		`{"state": "down", "color": "gray"}`:    "operational",
+		`{"state": "down", "color": "#7C3AED"}`: "operational",
+		`{"color": "red"}`:                      "operational",
+		// A text value is not a health, so it changes nothing.
+		"down": "operational", "degraded": "operational",
 	} {
 		// Staging has no components, so its row has no configured impact.
-		h, _ := newStashHarness(t, stashConfig, health("api-staging-worker", value, t0))
+		h, _ := newStashHarness(t, stashConfig, stashEntryJSON("INSTANCE", "api-staging-worker", healthKey, value, t0, nil))
 		h.post("c1", "instance.created", t0, map[string]any{"identifier": "api-staging-worker", "status": "PROVISIONED"},
 			attrs("api", "staging", "worker"), nil)
 		h.poll()
@@ -94,67 +106,24 @@ func TestStashHealthMapping(t *testing.T) {
 	}
 }
 
-func TestStashHealthV2Mapping(t *testing.T) {
-	for value, want := range map[string]string{
-		`{"state": "Failing", "color": "red"}`:      "major_outage",
-		`{"state": "Slow", "color": "amber"}`:       "degraded",
-		`{"state": "down", "color": "green"}`:       "operational",
-		`{"state": "Rolling out", "color": "blue"}`: "operational",
-		`{"state": "Paused", "color": "purple"}`:    "operational",
-		`{"state": "Idle", "color": "gray"}`:        "operational",
-		`{"state": "Down", "color": "#7C3AED"}`:     "operational",
-		`{"state": "down"}`:                         "major_outage",
-		`{"state": " Degraded "}`:                   "degraded",
-		`{"state": "healthy"}`:                      "operational",
-		`{"state": "Rolling out"}`:                  "operational",
-		`{"color": "red"}`:                          "operational",
-		`down`:                                      "operational",
-	} {
-		h, _ := newStashHarness(t, stashConfig,
-			stashEntryJSON("INSTANCE", "api-staging-worker", healthV2Key, value, t0, nil))
-		h.post("c1", "instance.created", t0, map[string]any{"identifier": "api-staging-worker", "status": "PROVISIONED"},
-			attrs("api", "staging", "worker"), nil)
-		h.poll()
-		if got := summary(h.status())[5]; got != "internal/Staging/worker="+want {
-			t.Errorf("%s: %s", value, got)
-		}
+func TestStashHealthTextValueClearsAnEarlierHealth(t *testing.T) {
+	h, _ := newStashHarness(t, stashConfig)
+	db := attrs("api", "prod", "database")
+	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil), db, nil)
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
+		t.Fatalf("after down: %s", got)
+	}
+	h.post("s2", "stash_entry.set", t0.Add(time.Minute), stashEvent(healthKey, "instance", "api-prod-database", "healthy", nil), db, nil)
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
+		t.Errorf("after a text value: %s", got)
 	}
 }
 
-func TestStashHealthV2RedUsesInstanceImpact(t *testing.T) {
+func TestStashHealthRedUsesInstanceImpact(t *testing.T) {
 	h, _ := newStashHarness(t, stashConfig,
-		stashEntryJSON("INSTANCE", "api-prod-database", healthV2Key, `{"state": "Failing", "color": "red"}`, t0, nil))
+		stashEntryJSON("INSTANCE", "api-prod-database", healthKey, `{"state": "Failing", "color": "red"}`, t0, nil))
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
 		t.Errorf("got %s", got)
-	}
-}
-
-func TestStashHealthV2WinsOverV1(t *testing.T) {
-	h, fs := newStashHarness(t, stashConfig,
-		health("api-prod-database", "down", t0),
-		stashEntryJSON("INSTANCE", "api-prod-database", healthV2Key, `{"state": "Rolling out", "color": "blue"}`, t0, nil))
-	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
-		t.Errorf("with both keys: %s", got)
-	}
-
-	// Without md/v2/health, md/v1/health decides again.
-	fs.set(health("api-prod-database", "down", t0))
-	h.clock = t0.Add(time.Minute)
-	h.poll()
-	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
-		t.Errorf("after md/v2/health is gone: %s", got)
-	}
-
-	db := attrs("api", "prod", "database")
-	h.post("s1", "stash_entry.set", t0.Add(2*time.Minute),
-		stashEvent(healthV2Key, "instance", "api-prod-database", `{"state": "Healthy", "color": "green"}`, nil), db, nil)
-	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
-		t.Errorf("after md/v2/health event: %s", got)
-	}
-	h.post("s2", "stash_entry.deleted", t0.Add(3*time.Minute),
-		stashEvent(healthV2Key, "instance", "api-prod-database", nil, nil), db, nil)
-	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
-		t.Errorf("after md/v2/health is deleted: %s", got)
 	}
 }
 
@@ -188,7 +157,7 @@ func TestWorseOfAlarmAndStashWins(t *testing.T) {
 func TestExpiredAndMissingHealthChangeNothing(t *testing.T) {
 	past, soon := t0.Add(-time.Minute), t0.Add(5*time.Minute)
 	h, fs := newStashHarness(t, stashConfig,
-		stashEntryJSON("INSTANCE", "api-prod-database", healthKey, "down", t0.Add(-time.Hour), &past))
+		stashEntryJSON("INSTANCE", "api-prod-database", healthKey, healthState("down"), t0.Add(-time.Hour), &past))
 	want := []string{
 		"foobar=degraded",
 		"foobar/Production/Database=operational",
@@ -197,11 +166,11 @@ func TestExpiredAndMissingHealthChangeNothing(t *testing.T) {
 	assertLines(t, summary(h.status())[:3], want)
 
 	// An event that is already expired when it arrives changes nothing either.
-	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", "down", &past),
+	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), &past),
 		attrs("api", "prod", "database"), nil)
 	assertLines(t, summary(h.status())[:3], want)
 
-	fs.set(stashEntryJSON("INSTANCE", "api-prod-database", healthKey, "down", t0, &soon))
+	fs.set(stashEntryJSON("INSTANCE", "api-prod-database", healthKey, healthState("down"), t0, &soon))
 	h.poll()
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
 		t.Fatalf("before expiry: %s", got)
@@ -223,8 +192,8 @@ func TestStashEventsUpdateHealth(t *testing.T) {
 	h, _ := newStashHarness(t, stashConfig)
 	db := attrs("api", "prod", "database")
 
-	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", "down", nil), db, nil)
-	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", "down", nil), db, nil)
+	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil), db, nil)
+	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil), db, nil)
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
 		t.Errorf("after set: %s", got)
 	}
@@ -234,14 +203,14 @@ func TestStashEventsUpdateHealth(t *testing.T) {
 
 	h.post("s2", "stash_entry.deleted", t0.Add(time.Minute), stashEvent(healthKey, "instance", "api-prod-database", nil, nil), db, nil)
 	// The set that arrives after the delete is older, so it stays deleted.
-	h.post("s1-late", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", "down", nil), db, nil)
+	h.post("s1-late", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil), db, nil)
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
 		t.Errorf("after delete: %s", got)
 	}
 
 	// Other keys and environments that no page shows change nothing.
 	h.post("s3", "stash_entry.set", t0.Add(2*time.Minute), stashEvent("md/v1/usage", "instance", "api-prod-database", "down", nil), db, nil)
-	h.post("s4", "stash_entry.set", t0.Add(2*time.Minute), stashEvent(healthKey, "instance", "web-prod-db", "down", nil), attrs("web", "prod", "db"), nil)
+	h.post("s4", "stash_entry.set", t0.Add(2*time.Minute), stashEvent(healthKey, "instance", "web-prod-db", healthState("down"), nil), attrs("web", "prod", "db"), nil)
 	h.post("s5", "stash_entry.set", t0.Add(2*time.Minute), stashEvent(healthKey, "instance", "api-prod-database", nil, nil), db, nil)
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
 		t.Errorf("after other keys: %s", got)
@@ -314,7 +283,7 @@ func TestStashOffByDefault(t *testing.T) {
 	fs := &fakeStash{}
 	fs.set(health("api-prod-database", "down", t0))
 	h := newHarnessWith(t, testConfig, fakeAPI{stash: fs}, "", "")
-	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", "down", nil), attrs("api", "prod", "database"), nil)
+	h.post("s1", "stash_entry.set", t0, stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil), attrs("api", "prod", "database"), nil)
 	h.post("b1", "stash_entry.set", t0, stashEvent(bannerKey, "environment", "api-prod", `{"message":"Stash banner text","level":"error"}`, nil), envAttrs("api", "prod"), nil)
 	h.poll()
 	if fs.reads != 0 {
@@ -332,7 +301,7 @@ func TestStashOffByDefault(t *testing.T) {
 func TestStaleReadKeepsNewerEvent(t *testing.T) {
 	h, _ := newStashHarness(t, stashConfig)
 	// The event carries a time far behind this service's clock.
-	h.post("s1", "stash_entry.set", t0.Add(-time.Hour), stashEvent(healthKey, "instance", "api-prod-database", "down", nil),
+	h.post("s1", "stash_entry.set", t0.Add(-time.Hour), stashEvent(healthKey, "instance", "api-prod-database", healthState("down"), nil),
 		attrs("api", "prod", "database"), nil)
 	h.sp.mu.Lock()
 	h.sp.applyStash("api-prod", []string{"api-prod-database"}, nil, t0.Add(-time.Second))
@@ -348,7 +317,7 @@ func TestStaleReadKeepsNewerEvent(t *testing.T) {
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
 		t.Errorf("after read: %s", got)
 	}
-	h.post("s2", "stash_entry.set", t0.Add(-59*time.Minute), stashEvent(healthKey, "instance", "api-prod-database", "degraded", nil),
+	h.post("s2", "stash_entry.set", t0.Add(-59*time.Minute), stashEvent(healthKey, "instance", "api-prod-database", healthState("degraded"), nil),
 		attrs("api", "prod", "database"), nil)
 	if got := summary(h.status())[1]; got != "foobar/Production/Database=degraded" {
 		t.Errorf("after newer set: %s", got)

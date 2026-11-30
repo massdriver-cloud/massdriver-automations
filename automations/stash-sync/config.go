@@ -68,7 +68,7 @@ type Rule struct {
 	Text       []TextRule       `yaml:"text"`
 }
 
-// TextRule turns a number into text for a TEXT entry. The first rule whose `below` is more than the number
+// TextRule turns a number into text for a TEXT entry or a field. The first rule whose `below` is more than the number
 // applies. A rule without `below` applies to every number.
 type TextRule struct {
 	Below *float64 `yaml:"below"`
@@ -315,9 +315,6 @@ func (r Rule) validate(c *Config) error {
 		if t.Below == nil && i != len(r.Text)-1 {
 			return fmt.Errorf("text[%d]: only the last text rule can leave out below", i)
 		}
-	}
-	if len(r.Text) > 0 && r.Target.Field != "" {
-		return errors.New("text needs a TEXT target without a field")
 	}
 	return nil
 }

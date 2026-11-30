@@ -298,7 +298,7 @@ rules:
 func TestTextRulesMapNumbersToHealth(t *testing.T) {
 	e := setup(t, `
 rules:
-  - target: {instance: billing-dev-app, key: md/v1/health}
+  - target: {instance: billing-dev-app, key: md/v1/health, field: state}
     cloudwatch: {namespace: AWS/ApplicationELB, metric: UnHealthyHostCount, stat: Maximum}
     default: 0
     text:
@@ -315,10 +315,10 @@ rules:
 		e.clock = e.clock.Add(time.Minute)
 	}
 	for _, c := range e.api.calls() {
-		if c.Input["format"] != "TEXT" {
+		if c.Input["format"] != "JSON" {
 			t.Errorf("format = %v", c.Input["format"])
 		}
-		states = append(states, c.Input["value"].(string))
+		states = append(states, decode(t, c.Input["value"])["state"].(string))
 	}
 	// No data uses the default, 0, which is healthy. The second healthy is unchanged and not written.
 	if want := []string{"healthy", "degraded", "down"}; !reflect.DeepEqual(states, want) {
@@ -332,7 +332,7 @@ rules:
   - target: {instance: billing-dev-app, key: md/v1/usage}
     value: {value: 10, max: 0}
   - target: {environment: billing-dev, key: md/v1/health}
-    value: healthy
+    value: {state: healthy}
   - target: {instance: billing-dev-app, key: md/unknown}
     value: "1"
   - target: {instance: billing-dev-app, key: md/health}
@@ -374,7 +374,7 @@ func TestCatalogIsReadAgainAfterAFailure(t *testing.T) {
 	e := setup(t, `
 rules:
   - target: {instance: billing-dev-app, key: md/v1/health}
-    value: healthy
+    value: {state: healthy}
   - target: {instance: billing-dev-app, key: owner}
     value: billing-team
 `)
@@ -567,7 +567,7 @@ prometheus: {url: http://prometheus:9090}
 			{Field: "errors_5m", Query: "AWS/ApplicationELB HTTPCode_Target_5XX_Count Sum 5m0s LoadBalancer=app/billing/1 TargetGroup=targetgroup/billing/2", Default: true},
 			{Field: "p95_ms", Query: "AWS/ApplicationELB TargetResponseTime p95 1m0s LoadBalancer=app/billing/1 TargetGroup=targetgroup/billing/2", Scale: 1000},
 		},
-		"instance billing-dev-claims md/v1/health": {{Query: "claims-cpu"}},
+		"instance billing-dev-claims md/v1/health": {{Field: "state", Query: "claims-cpu"}},
 		"instance billing-dev-claims md/v1/traffic": {
 			{Field: "rps", Query: `sum(rate(http_requests_total{job="claims"}[5m]))`, Default: true},
 			{Field: "errors_5m", Query: `sum(increase(http_requests_total{job="claims",code=~"5.."}[5m]))`, Default: true},
@@ -636,17 +636,17 @@ func TestValidateSchema(t *testing.T) {
 		value string
 		valid bool
 	}{
-		{"md/v1/health", `"healthy"`, true},
-		{"md/v1/health", `""`, false},
-		{"md/v1/health", `"` + strings.Repeat("x", 65) + `"`, false},
-		{"md/v2/health", `{"state": "Rolling out"}`, true},
-		{"md/v2/health", `{"state": "Healthy", "color": "green"}`, true},
-		{"md/v2/health", `{"state": "Paused", "color": "#7C3AED"}`, true},
-		{"md/v2/health", `{"state": ""}`, false},
-		{"md/v2/health", `{"color": "red"}`, false},
-		{"md/v2/health", `{"state": "Healthy", "color": "teal"}`, false},
-		{"md/v2/health", `{"state": "Healthy", "color": "#fff"}`, false},
-		{"md/v2/health", `{"state": "Healthy", "color": "#7C3AED "}`, false},
+		{"md/v1/health", `{"state": "Rolling out"}`, true},
+		{"md/v1/health", `{"state": "Healthy", "color": "green"}`, true},
+		{"md/v1/health", `{"state": "Paused", "color": "#7C3AED"}`, true},
+		{"md/v1/health", `"healthy"`, false},
+		{"md/v1/health", `{"state": ""}`, false},
+		{"md/v1/health", `{"state": "` + strings.Repeat("x", 65) + `"}`, false},
+		{"md/v1/health", `{"color": "red"}`, false},
+		{"md/v1/health", `{"state": "Healthy", "level": "info"}`, false},
+		{"md/v1/health", `{"state": "Healthy", "color": "teal"}`, false},
+		{"md/v1/health", `{"state": "Healthy", "color": "#fff"}`, false},
+		{"md/v1/health", `{"state": "Healthy", "color": "#7C3AED "}`, false},
 		{"md/v1/usage", `{"value": 0, "max": 1}`, true},
 		{"md/v1/usage", `{"value": 1, "max": 0}`, false},
 		{"md/v1/usage", `{"value": -1, "max": 1}`, false},
@@ -700,7 +700,7 @@ func TestGraphQLStashSendsTheEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(widgets) != 6 || widgets[0].Key != "md/v1/banner" || widgets[0].Scope != "environment" || widgets[0].Format != "JSON" {
+	if len(widgets) != 5 || widgets[0].Key != "md/v1/banner" || widgets[0].Scope != "environment" || widgets[0].Format != "JSON" {
 		t.Errorf("widgets = %+v", widgets)
 	}
 }

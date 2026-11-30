@@ -38,10 +38,9 @@ attributes:
   hidden: status_hidden  # "true" hides the instance
   impact: status_impact  # degraded, partial_outage, or major_outage when one of its alarms fires
 
-# Read the md/ widget keys that stash-sync and other tools write. Off by default.
+# Read the md/v1/ widget keys that stash-sync and other tools write. Off by default.
 stash:
-  # md/v1/health and md/v2/health on each instance change its row, together with its alarms. The worse status
-  # wins. md/v2/health wins over md/v1/health: red is down, amber is degraded, and other colors are healthy.
+  # md/v1/health on each instance changes its row, together with its alarms. The worse status wins.
   health: true
   # md/v1/banner on each environment shows as a notice on the pages that have the environment.
   banners: true

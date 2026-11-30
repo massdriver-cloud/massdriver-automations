@@ -44,18 +44,6 @@
   {
     "key": "md/v1/health",
     "scope": "INSTANCE",
-    "format": "TEXT",
-    "schema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "examples": ["healthy", "degraded", "down"]
-    }
-  },
-  {
-    "key": "md/v2/health",
-    "scope": "INSTANCE",
     "format": "JSON",
     "schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
