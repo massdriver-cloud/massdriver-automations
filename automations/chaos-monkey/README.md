@@ -3,6 +3,10 @@
 On a schedule, picks instances that match a set of attributes at random and sends each one a deployment with
 params it made up. Then posts to Slack what it sent, and how each deployment ended.
 
+![A plan of Reminder Sender in Tendwell development, started by chaos-monkey with the Production preset](deployment.png)
+
+![The chaos-monkey result on that plan](deployment-results.png)
+
 Each run picks one strategy per instance, by weight, from those that fit the instance's bundle:
 
 | Strategy | Params |

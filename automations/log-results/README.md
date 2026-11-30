@@ -4,6 +4,8 @@ When a deployment finishes, read its logs with rules from the config file, and w
 deployment's stash: the changes of a plan, the outcome of an apply, a Helm release, or the findings of a Checkov
 scan. With the default `md/v1` keys, the deployment shows them as widgets; each entry also has a label.
 
+![Results of a Booking API deployment: the OpenTofu apply succeeded with 2 changes, and Checkov passed 8 checks and failed 1](deployment-results.png)
+
 Provisioners will write these results to the stash themselves. Until they do, this automation reads them from the
 logs.
 

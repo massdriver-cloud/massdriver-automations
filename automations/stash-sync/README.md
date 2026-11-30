@@ -11,6 +11,8 @@ widget keys under `md/v1/` then show on the canvas for everyone who can view the
 | `md/v1/banner` | environment | JSON `{message, level?}` | A message across the top of the environment. `level` is `info`, `warning`, or `error`. |
 | `md/v1/links` | environment | JSON `{links: [{label, url}]}` | Up to 8 links in the environment's header. |
 
+![Tendwell Visits development: health dots and usage bars on the instances, traffic on the lines, and Booking and Status page links in the header](environment-canvas.png)
+
 The automation runs in your cloud, next to your metrics, with your credentials. Massdriver does not need access to
 CloudWatch or Prometheus.
 

@@ -6,6 +6,10 @@ that [drift](../drift) writes or the Checkov counts that [log-results](../log-re
 itself, and passes when a jq expression is true. The score is the part of the decided checks that passed, and the
 level is the highest one the score reaches. Each environment and project gets a roll-up of its instances.
 
+![Scorecards on Tendwell Visits: Dev hygiene clean at 100, Production readiness silver at 87.5 with each check, and the delivery, reliability, and currency facts](instance-scorecards.png)
+
+<img src="environment-rollup.png" alt="The scorecard roll-up on Tendwell Visits development: the levels of its 5 instances" width="300">
+
 Every event and every interval reads the current state from the API and computes everything again. A late,
 repeated, or lost event cannot leave an old value behind: the next event or interval writes the right one.
 

@@ -13,6 +13,7 @@ Deploy downstream on upstream changes, catch drift, freeze prod, approve from Sl
 [![License](https://img.shields.io/github/license/massdriver-cloud/massdriver-automations)](LICENSE)
 
 [Automations](#automations) ·
+[Gallery](#gallery) ·
 [Quick start](#quick-start) ·
 [Deploy](#deploy) ·
 [Write your own](#write-an-automation) ·
@@ -71,6 +72,67 @@ Each automation's README has its config, its environment variables, and the `mas
 command that sends it only the events it uses.
 
 For a full set of configs for one company, see the [telehealth example](examples/telehealth).
+
+## Gallery
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/autodeploy-downstream"><img src="automations/autodeploy-downstream/deployment-results.png" alt="Autodeploy result on a deployment" width="280"></a><br>
+      <a href="automations/autodeploy-downstream"><b>autodeploy-downstream</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/chaos-monkey"><img src="automations/chaos-monkey/deployment.png" alt="Plan started by chaos-monkey" width="280"></a><br>
+      <a href="automations/chaos-monkey"><b>chaos-monkey</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/cost-explorer"><img src="automations/cost-explorer/dashboard.png" alt="Costs grouped by project" width="280"></a><br>
+      <a href="automations/cost-explorer"><b>cost-explorer</b></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/drift"><img src="automations/drift/instance-drift.png" alt="Drift detected on an instance" width="280"></a><br>
+      <a href="automations/drift"><b>drift</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/freeze-guard"><img src="automations/freeze-guard/group-policies.png" alt="Deny policy during a freeze" width="280"></a><br>
+      <a href="automations/freeze-guard"><b>freeze-guard</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/leaderboard"><img src="automations/leaderboard/environment-card.png" alt="Leaderboard card on an environment" width="280"></a><br>
+      <a href="automations/leaderboard"><b>leaderboard</b></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/log-results"><img src="automations/log-results/deployment-results.png" alt="OpenTofu and Checkov results on a deployment" width="280"></a><br>
+      <a href="automations/log-results"><b>log-results</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/oncall"><img src="automations/oncall/environment-card.png" alt="On-call card on an environment" width="280"></a><br>
+      <a href="automations/oncall"><b>oncall</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/rollback-on-failure"><img src="automations/rollback-on-failure/rollback-deployment.png" alt="Rollback deployment" width="280"></a><br>
+      <a href="automations/rollback-on-failure"><b>rollback-on-failure</b></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/scorecards"><img src="automations/scorecards/instance-scorecards.png" alt="Scorecards on an instance" width="280"></a><br>
+      <a href="automations/scorecards"><b>scorecards</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/stash-sync"><img src="automations/stash-sync/environment-canvas.png" alt="Health, usage, traffic, and links on the canvas" width="280"></a><br>
+      <a href="automations/stash-sync"><b>stash-sync</b></a>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="automations/statuspage"><img src="automations/statuspage/status-page.png" alt="Public status page" width="280"></a><br>
+      <a href="automations/statuspage"><b>statuspage</b></a>
+    </td>
+  </tr>
+</table>
 
 ## Quick start
 

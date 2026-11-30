@@ -5,6 +5,8 @@ the leaderboard widget of Massdriver environments. Routes in the config choose w
 labels, and paths count for which environments, over what window, and how a pull request scores. A route can
 also write a fixed list, so you can try the widget without GitHub.
 
+<img src="environment-card.png" alt="The leaderboard card on Tendwell Visits development: six people ranked by lines of code" width="260">
+
 ## The entry
 
 The key is `md/v1/leaderboard` in each environment's stash. The value is the widget's people list, best first:

@@ -3,6 +3,10 @@
 When a `PROVISION` deployment of an instance with the attribute `autorollback=true` fails, roll the instance back
 to its most recent `COMPLETED` `PROVISION` deployment.
 
+![A Visits deployment in Tendwell development that rollback-on-failure started, rolling back to deployment 43364bdbcfdb](rollback-deployment.png)
+
+![The rollback result on that deployment, above the OpenTofu apply result](deployment-results.png)
+
 The rollback has two steps:
 
 1. `rollbackDeployment` proposes a new `PROVISION` deployment with the bundle version, params, and dependency

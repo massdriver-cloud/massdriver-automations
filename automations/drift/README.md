@@ -4,6 +4,10 @@ On a schedule, plan every provisioned instance that matches a set of attributes.
 changes. Alert Slack about drift. Optionally remove the drift by re-applying the configuration that is
 deployed.
 
+![Care Sessions in Tendwell development: drift detected, one change found by the drift plan, checked 17 hours ago](instance-drift.png)
+
+![Results of the drift plan of Care Sessions: two changes](deployment-results.png)
+
 ## How a check runs
 
 1. The check lists the `PROVISIONED` instances whose effective attributes match `match`.

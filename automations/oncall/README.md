@@ -5,6 +5,8 @@ Massdriver environments, lowest escalation level first. Routes in the config cho
 escalation policies show on which environments. A route can also write a fixed list, so you can try the widget
 without a provider.
 
+<img src="environment-card.png" alt="The on-call card on Tendwell Visits development: primary, secondary, and escalation" width="260">
+
 ## The entry
 
 The key is `md/v1/oncall` in each environment's stash. The value is the widget's people list, in order:

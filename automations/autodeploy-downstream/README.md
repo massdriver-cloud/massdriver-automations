@@ -4,6 +4,8 @@ When an instance finishes a `PROVISION` deployment, deploy each instance that de
 attribute `autodeploy=true`. A [rules file](#rules) selects instances by other attributes, and can propose the
 deployments for review in place of running them.
 
+![Results of a Visits deployment in Tendwell development: autodeploy-downstream started it and it succeeded, with the OpenTofu apply result below](deployment-results.png)
+
 Set the attribute on a component to opt that component in across every environment. Set it on an
 environment or a project to opt in everything below it.
 

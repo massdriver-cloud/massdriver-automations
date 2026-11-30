@@ -2,6 +2,8 @@
 
 A public status site for your Massdriver environments. It needs no login.
 
+![Tendwell Health's development status page: an active incident on the reminders queue and 30 days of status for each component](status-page.png)
+
 At startup, the service reads its config file. Then it loads each configured environment from the Massdriver
 API: its instances, their status, their alarms with the current state of each alarm, and the latest deployment
 of each instance. With [`stash`](#stash) on, it also reads the health of each instance and the banner of each

@@ -4,6 +4,8 @@ Blocks deployments during change freeze windows with access policies. When a win
 `DENY` policy for the deployment actions to every custom group, except the exempt groups. When the window ends, it
 deletes those policies. A window is weekly, such as every weekend, or a fixed range, such as a holiday.
 
+![The Developers group in Tendwell during the after-hours freeze: a Deny policy on deploy and decommission for prod environments](group-policies.png)
+
 Massdriver checks the policies when a person or a service account starts a deployment, so a frozen group cannot
 start one. freeze-guard does not stop or abort deployments.
 

@@ -4,6 +4,8 @@ Serves a dashboard of the cloud costs of every instance in your organization. Gr
 instance attribute, such as project, environment, component, bundle, or your own `team` and `cost_center`
 attributes, and see how daily spend changes.
 
+![Tendwell Health costs grouped by project: last month, projected month, last day, a ranked list of projects, and daily cost by project](dashboard.png)
+
 The dashboard has:
 
 - the total of the chosen measure for the instances in view: last month, monthly average, daily average, or
