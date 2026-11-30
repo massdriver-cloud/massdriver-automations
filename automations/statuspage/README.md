@@ -98,7 +98,7 @@ pages:
 | `attributes.title` | `status_title` | The attribute that sets the row title of an instance. |
 | `attributes.hidden` | `status_hidden` | The attribute that hides an instance when its value is `true`. |
 | `attributes.impact` | `status_impact` | The attribute that sets the impact of the alarms of an instance. |
-| `stash.health` | `false` | Reads `md/v1/health` of each instance. See [Stash](#stash). |
+| `stash.health` | `false` | Reads `md/v1/health` and `md/v2/health` of each instance. See [Stash](#stash). |
 | `stash.banners` | `false` | Shows `md/v1/banner` of each environment as a notice. |
 | `stash.min_level` | `info` | The lowest banner level that shows: `info`, `warning`, or `error`. |
 | `announcements` | | Banners: `message`, `level` (`info`, `warning`, `critical`), `url`, `pages` (slugs), `starts_at`, `ends_at`. |
@@ -119,12 +119,13 @@ Times in the config are RFC 3339, such as `2026-12-06T10:00:00Z`.
 
 ### Stash
 
-[stash-sync](../stash-sync/README.md) and other tools write live state to the `md/v1/` keys in the stash. See its
-[key table](../stash-sync/README.md) for every key. statuspage reads two of them:
+[stash-sync](../stash-sync/README.md) and other tools write live state to the `md/` keys in the stash. See its
+[key table](../stash-sync/README.md) for every key. statuspage reads three of them:
 
 | Key | Scope | On the page |
 |---|---|---|
 | `md/v1/health` | instance | `healthy`, `ok`, and `up` add nothing. `degraded`, `warning`, and `recovering` show degraded performance. `down`, `failed`, and `error` show the impact of the instance, or major outage. |
+| `md/v2/health` | instance | The color decides: `red` shows the impact of the instance, or major outage, `amber` shows degraded performance, and every other color, hex colors too, adds nothing. Without a color, the state is read as an `md/v1/health` word. When an instance has both keys, `md/v2/health` decides, as it does for the dot in Massdriver. |
 | `md/v1/banner` | environment | A notice with the environment title, on every page that has the environment. `info` and `warning` show as those levels, and `error` as critical. A banner changes no status. |
 
 The stash adds to the alarms. A row takes the worse of the two, so a firing alarm still shows when the health
@@ -166,7 +167,7 @@ mass event destination create \
   --condition '(.data.attributes["md-project"] + "-" + .data.attributes["md-environment"]) as $env
     | ($env | IN("api-prod", "web-prod", "api-staging"))
       and (.data.metadata.deployment_action // "PROVISION") != "PLAN"
-      and ((.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/health", "md/v1/banner")))'
+      and ((.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/health", "md/v2/health", "md/v1/banner")))'
 ```
 
 Leave out the two `stash_entry` types when `stash` is off. The last line drops the other stash keys, such as

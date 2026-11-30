@@ -130,10 +130,16 @@ func (f *fakeStash) serve(vars map[string]any) (any, string) {
 			wanted[strings.ToUpper(kind)+"/"+id.(string)] = true
 		}
 	}
+	keys := map[string]bool{}
+	if filter, ok := vars["filter"].(map[string]any); ok {
+		for _, k := range filter["keys"].([]any) {
+			keys[k.(string)] = true
+		}
+	}
 	items := []any{}
 	for _, e := range f.entries {
 		sc := e["scope"].(map[string]any)
-		if wanted[sc["kind"].(string)+"/"+sc["id"].(string)] {
+		if wanted[sc["kind"].(string)+"/"+sc["id"].(string)] && keys[e["key"].(string)] {
 			items = append(items, e)
 		}
 	}

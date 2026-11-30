@@ -23,7 +23,7 @@ locals {
       (.data.attributes["md-project"] + "-" + .data.attributes["md-environment"]) as $env
       | ${local.environment_test}
         and (.data.metadata.deployment_action // "PROVISION") != "PLAN"
-        and ((.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/health", "md/v1/banner")))
+        and ((.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/health", "md/v2/health", "md/v1/banner")))
     JQ
     # statuspage writes the static site to output_dir, when its config sets one.
     site_dir = try(trimsuffix(coalesce(var.config.output_dir), "/"), "")

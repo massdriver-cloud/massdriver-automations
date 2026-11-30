@@ -1,11 +1,12 @@
 # stash-sync
 
 On an interval, reads metrics from AWS CloudWatch and Prometheus and writes them to Massdriver stash entries. The
-widget keys under `md/v1/` then show on the canvas for everyone who can view the project:
+widget keys under `md/` then show on the canvas for everyone who can view the project:
 
 | Key | Stash | Format | Widget |
 |---|---|---|---|
 | `md/v1/health` | instance | TEXT, 1 to 64 characters | A dot on the instance. `healthy`, `ok`, and `up` are green; `degraded`, `warning`, and `recovering` are yellow; `down`, `failed`, and `error` are red. |
+| `md/v2/health` | instance | JSON `{state, color?}` | The same dot, with its own word and color. `color` is `green`, `amber`, `red`, `blue`, `purple`, `gray`, or a hex color such as `#7C3AED`. Without a color, the dot has the color that `md/v1/health` gives the state. When an instance has both keys, the dot shows `md/v2/health`. |
 | `md/v1/usage` | instance | JSON `{value, max, label?}` | A bar on the instance. |
 | `md/v1/traffic` | instance | JSON `{rps, errors_5m, p95_ms?}` | Traffic on the lines that leave the instance. |
 | `md/v1/banner` | environment | JSON `{message, level?}` | A message across the top of the environment. `level` is `info`, `warning`, or `error`. |

@@ -78,8 +78,11 @@ func normalize(v any) any {
 
 // validateSchema checks v against the JSON Schema keywords that the widget catalog uses: type, enum, const,
 // minimum, maximum, exclusiveMinimum, exclusiveMaximum, minLength, maxLength, pattern, required, properties,
-// additionalProperties, items, minItems, and maxItems. Other keywords, such as examples, do not constrain v.
+// additionalProperties, items, minItems, maxItems, and anyOf. Other keywords, such as examples, do not constrain v.
 func validateSchema(schema map[string]any, v any, path string) error {
+	if anyOf, ok := schema["anyOf"].([]any); ok && !matchesAny(anyOf, v, path) {
+		return fmt.Errorf("%s matches none of the allowed schemas", path)
+	}
 	if t, ok := schema["type"]; ok && !hasType(t, v) {
 		return fmt.Errorf("%s must be %s", path, typeNames(t))
 	}
@@ -176,6 +179,15 @@ func validateSchema(schema map[string]any, v any, path string) error {
 		}
 	}
 	return nil
+}
+
+func matchesAny(schemas []any, v any, path string) bool {
+	for _, s := range schemas {
+		if m, ok := s.(map[string]any); ok && validateSchema(m, v, path) == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func hasType(t any, v any) bool {

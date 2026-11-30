@@ -94,6 +94,70 @@ func TestStashHealthMapping(t *testing.T) {
 	}
 }
 
+func TestStashHealthV2Mapping(t *testing.T) {
+	for value, want := range map[string]string{
+		`{"state": "Failing", "color": "red"}`:      "major_outage",
+		`{"state": "Slow", "color": "amber"}`:       "degraded",
+		`{"state": "down", "color": "green"}`:       "operational",
+		`{"state": "Rolling out", "color": "blue"}`: "operational",
+		`{"state": "Paused", "color": "purple"}`:    "operational",
+		`{"state": "Idle", "color": "gray"}`:        "operational",
+		`{"state": "Down", "color": "#7C3AED"}`:     "operational",
+		`{"state": "down"}`:                         "major_outage",
+		`{"state": " Degraded "}`:                   "degraded",
+		`{"state": "healthy"}`:                      "operational",
+		`{"state": "Rolling out"}`:                  "operational",
+		`{"color": "red"}`:                          "operational",
+		`down`:                                      "operational",
+	} {
+		h, _ := newStashHarness(t, stashConfig,
+			stashEntryJSON("INSTANCE", "api-staging-worker", healthV2Key, value, t0, nil))
+		h.post("c1", "instance.created", t0, map[string]any{"identifier": "api-staging-worker", "status": "PROVISIONED"},
+			attrs("api", "staging", "worker"), nil)
+		h.poll()
+		if got := summary(h.status())[5]; got != "internal/Staging/worker="+want {
+			t.Errorf("%s: %s", value, got)
+		}
+	}
+}
+
+func TestStashHealthV2RedUsesInstanceImpact(t *testing.T) {
+	h, _ := newStashHarness(t, stashConfig,
+		stashEntryJSON("INSTANCE", "api-prod-database", healthV2Key, `{"state": "Failing", "color": "red"}`, t0, nil))
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestStashHealthV2WinsOverV1(t *testing.T) {
+	h, fs := newStashHarness(t, stashConfig,
+		health("api-prod-database", "down", t0),
+		stashEntryJSON("INSTANCE", "api-prod-database", healthV2Key, `{"state": "Rolling out", "color": "blue"}`, t0, nil))
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
+		t.Errorf("with both keys: %s", got)
+	}
+
+	// Without md/v2/health, md/v1/health decides again.
+	fs.set(health("api-prod-database", "down", t0))
+	h.clock = t0.Add(time.Minute)
+	h.poll()
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
+		t.Errorf("after md/v2/health is gone: %s", got)
+	}
+
+	db := attrs("api", "prod", "database")
+	h.post("s1", "stash_entry.set", t0.Add(2*time.Minute),
+		stashEvent(healthV2Key, "instance", "api-prod-database", `{"state": "Healthy", "color": "green"}`, nil), db, nil)
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=operational" {
+		t.Errorf("after md/v2/health event: %s", got)
+	}
+	h.post("s2", "stash_entry.deleted", t0.Add(3*time.Minute),
+		stashEvent(healthV2Key, "instance", "api-prod-database", nil, nil), db, nil)
+	if got := summary(h.status())[1]; got != "foobar/Production/Database=partial_outage" {
+		t.Errorf("after md/v2/health is deleted: %s", got)
+	}
+}
+
 func TestStashHealthUsesInstanceImpact(t *testing.T) {
 	h, fs := newStashHarness(t, stashConfig)
 	h.post("c1", "instance.created", t0, map[string]any{"identifier": "api-staging-worker", "status": "PROVISIONED"},

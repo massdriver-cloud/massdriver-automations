@@ -639,6 +639,14 @@ func TestValidateSchema(t *testing.T) {
 		{"md/v1/health", `"healthy"`, true},
 		{"md/v1/health", `""`, false},
 		{"md/v1/health", `"` + strings.Repeat("x", 65) + `"`, false},
+		{"md/v2/health", `{"state": "Rolling out"}`, true},
+		{"md/v2/health", `{"state": "Healthy", "color": "green"}`, true},
+		{"md/v2/health", `{"state": "Paused", "color": "#7C3AED"}`, true},
+		{"md/v2/health", `{"state": ""}`, false},
+		{"md/v2/health", `{"color": "red"}`, false},
+		{"md/v2/health", `{"state": "Healthy", "color": "teal"}`, false},
+		{"md/v2/health", `{"state": "Healthy", "color": "#fff"}`, false},
+		{"md/v2/health", `{"state": "Healthy", "color": "#7C3AED "}`, false},
 		{"md/v1/usage", `{"value": 0, "max": 1}`, true},
 		{"md/v1/usage", `{"value": 1, "max": 0}`, false},
 		{"md/v1/usage", `{"value": -1, "max": 1}`, false},
@@ -692,7 +700,7 @@ func TestGraphQLStashSendsTheEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(widgets) != 5 || widgets[0].Key != "md/v1/banner" || widgets[0].Scope != "environment" || widgets[0].Format != "JSON" {
+	if len(widgets) != 6 || widgets[0].Key != "md/v1/banner" || widgets[0].Scope != "environment" || widgets[0].Format != "JSON" {
 		t.Errorf("widgets = %+v", widgets)
 	}
 }
