@@ -392,8 +392,9 @@ params:
             health:
               type: boolean
               title: Instance health
-              description: Reads `md/v1/health` of each instance. `degraded` shows degraded performance, and `down` shows
-                the row's impact. A firing alarm still wins over `healthy`. The service account needs `stash:view`.
+              description: Reads `md/v1/health` of each instance. The color `amber` or the state `degraded` shows degraded
+                performance, and the color `red` or the state `down` shows the row's impact. A firing alarm still wins
+                over `healthy`. The service account needs `stash:view`.
               default: false
             banners:
               type: boolean
