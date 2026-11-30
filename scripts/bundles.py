@@ -1050,11 +1050,12 @@ HOST = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
 HOST_MESSAGE = {"pattern": "Must be a lowercase DNS name, such as drift.automations.acme.com."}
 
 # The newest release. Automations it does not have default to `latest` until a release has them.
-RELEASE_TAG = "0.2"
+RELEASE_TAG = "0.3"
 RELEASED = {
-    "audit-archiver", "autodeploy-downstream", "bundle-scanner", "cost-explorer", "drift", "freeze-guard",
-    "github-deployments", "proposal-chatops", "release-notes", "rollback-on-failure", "router",
-    "sandbox-on-join", "statuspage",
+    "audit-archiver", "autodeploy-downstream", "bundle-scanner", "chaos-monkey", "cost-explorer", "drift",
+    "freeze-guard", "github-deployments", "leaderboard", "log-results", "oncall", "params-to-git", "pr-sync",
+    "proposal-chatops", "release-notes", "rollback-on-failure", "router", "sandbox-on-join", "scorecards",
+    "stale-proposals", "stash-sync", "statuspage", "upgrade-train",
 }
 
 
@@ -1062,7 +1063,7 @@ def image(name):
     return obj("Image", {
         "repository": s("Repository", "The automations image. bundle-scanner adds `-scanner` to the tag, and router "
                         "adds `-scripts` when it runs commands.", default="ghcr.io/massdriver-cloud/massdriver-automations"),
-        "tag": s("Tag", "The image tag, such as `0.2.0`. Pin a version so that a redeploy runs the same code. A deploy of a tag that moves, such as `latest` or `0.2`, restarts the automation on the image the tag names then.",
+        "tag": s("Tag", "The image tag, such as `0.3.0`. Pin a version so that a redeploy runs the same code. A deploy of a tag that moves, such as `latest` or `0.3`, restarts the automation on the image the tag names then.",
                  default=RELEASE_TAG if name in RELEASED else "latest", pattern="^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$",
                  message={"pattern": "Must be a valid image tag."}),
     }, required=["repository", "tag"])

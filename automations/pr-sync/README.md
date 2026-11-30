@@ -149,7 +149,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET=whsec_... \
   -e GITHUB_TOKEN=github_pat_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.2 run pr-sync
+  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run pr-sync
 ```
 
 ## Limits

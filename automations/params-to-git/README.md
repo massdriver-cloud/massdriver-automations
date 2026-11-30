@@ -117,7 +117,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.2 run params-to-git
+  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run params-to-git
 ```
 
 For `stdout`, leave out the `params` volume and `--user`, and add `> params.log` to keep the blocks in a file.
@@ -246,7 +246,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET=whsec_... \
   -e GITHUB_TOKEN=github_pat_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.2 run params-to-git
+  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run params-to-git
 ```
 
 ## Limits
