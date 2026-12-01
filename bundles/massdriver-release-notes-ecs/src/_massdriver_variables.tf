@@ -18,6 +18,10 @@ variable "config" {
     }))
   })
 }
+variable "desired_count" {
+  type    = number
+  default = 1
+}
 variable "ecs_cluster" {
   type = object({
     arn = string

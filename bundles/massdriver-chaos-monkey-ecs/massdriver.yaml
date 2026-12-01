@@ -107,6 +107,16 @@ params:
           - 2922
           - 3288
           - 3653
+    desired_count:
+      type: integer
+      title: Tasks
+      description: '0 pauses the automation: no task runs, so it acts on no event and writes nothing. 1 runs it.'
+      default: 1
+      oneOf:
+      - const: 1
+        title: 1 (running)
+      - const: 0
+        title: 0 (paused)
     config:
       type: object
       title: Settings
@@ -312,6 +322,7 @@ ui:
   - image
   - ingress
   - logs
+  - desired_count
   - config
   - otel
   - '*'

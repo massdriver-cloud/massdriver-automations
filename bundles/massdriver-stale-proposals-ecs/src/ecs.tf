@@ -219,8 +219,8 @@ resource "aws_ecs_service" "main" {
   launch_type      = "FARGATE"
   platform_version = "LATEST"
 
-  # Each automation drops repeated events in memory, so a second task would act on an event twice.
-  desired_count                      = 1
+  # Each automation drops repeated events in memory, so a second task would act on an event twice. 0 pauses it.
+  desired_count                      = coalesce(var.desired_count, 1)
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
   health_check_grace_period_seconds  = 60

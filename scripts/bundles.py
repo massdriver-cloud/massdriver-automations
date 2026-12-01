@@ -897,7 +897,7 @@ def automations(k8s):
                      "accent_color": {"ui:widget": "color"},
                      "footer_links": {"ui:options": {"itemTitle": "{{title}}"}}},
             "pages": {"ui:options": {"itemTitle": "{{title}}"}, "items": {"ui:order": ["title", "slug", "description", "environments"],
-                                "description": {"ui:widget": "textarea", "ui:options": {"rows": 2}},
+                   "description": {"ui:widget": "textarea", "ui:options": {"rows": 2}},
                                 "environments": {"ui:options": {"itemTitle": "{{title}} ({{id}})"}, "items": {
                                     "ui:order": ["id", "title", "description", "components"],
                                     "components": {"ui:options": {"itemTitle": "{{title}}"}, "items": {"ui:order": ["title", "description", "match",
@@ -980,13 +980,13 @@ SECRET_DEFS = {
                             "description": "The basic auth password of `prometheus.username`, for "
                                            "`prometheus.password_env: PROMETHEUS_PASSWORD`."},
     "COST_EXPLORER_PASSWORD": {"title": "Dashboard password",
-                               "description": "The basic auth password. The user is the `username` in the settings, "
+                  "description": "The basic auth password. The user is the `username` in the settings, "
                                               "`massdriver` by default."},
     "CHAOS_MONKEY_RUN_TOKEN": {"title": "Run token",
-                               "description": "Callers of `POST /chaos-monkey/run` send it as "
+                  "description": "Callers of `POST /chaos-monkey/run` send it as "
                                               "`Authorization: Bearer <token>`."},
     "STALE_PROPOSALS_RUN_TOKEN": {"title": "Run token",
-                                  "description": "Callers of `POST /stale-proposals/run` send it as "
+                     "description": "Callers of `POST /stale-proposals/run` send it as "
                                                  "`Authorization: Bearer <token>`."},
     "DRIFT_RUN_TOKEN": {"title": "Run token",
                         "description": "Callers of `POST /drift/run` send it as `Authorization: Bearer <token>`."},
@@ -1009,19 +1009,19 @@ SECRET_DEFS = {
     "INCIDENT_IO_API_KEY": {"title": "incident.io API key",
                             "description": "Needs `schedules.view` and `escalation_paths.view`."},
     "OTEL_EXPORTER_OTLP_HEADERS": {"title": "OTLP headers",
-                                   "description": "Headers for the OTLP endpoint, as `key=value` pairs separated by "
+                      "description": "Headers for the OTLP endpoint, as `key=value` pairs separated by "
                                                   "commas, such as `authorization=Bearer abc123`."},
 }
 # One secret name can need different access in different automations.
 SECRET_OVERRIDES = {
     "params-to-git": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                       "description": "Needs `Contents` write, and `Pull requests` write for the "
+                          "description": "Needs `Contents` write, and `Pull requests` write for the "
                                                       "pull request strategy, or the `repo` scope."}},
     "leaderboard": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                     "description": "Needs `Pull requests` and `Contents` read, or the `repo` scope "
+                        "description": "Needs `Pull requests` and `Contents` read, or the `repo` scope "
                                                     "for private repositories."}},
     "pr-sync": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                 "description": "Needs `Pull requests`, `Commit statuses`, and `Contents` read, or "
+                    "description": "Needs `Pull requests`, `Commit statuses`, and `Contents` read, or "
                                                 "the `repo` scope for private repositories."}},
 }
 
@@ -1106,6 +1106,13 @@ LOGS = obj("Logs", {"retention_days": i("Retention (days)", "Days that CloudWatc
                                               1827, 2192, 2557, 2922, 3288, 3653])}, required=["retention_days"])
 
 
+# A second task would act on each event twice, so 1 is the most.
+DESIRED_COUNT = {"type": "integer", "title": "Tasks",
+                 "description": "0 pauses the automation: no task runs, so it acts on no event and writes nothing. "
+                                "1 runs it.",
+                 "default": 1, "oneOf": [{"const": 1, "title": "1 (running)"}, {"const": 0, "title": "0 (paused)"}]}
+
+
 def presets(props):
     # Development and production differ only in how long CloudWatch keeps the logs.
     image = {k: v["default"] for k, v in props["image"]["properties"].items()}
@@ -1123,10 +1130,11 @@ def manifest(name, a, k8s):
     props = {"image": image(name), "ingress": ingress(k8s, name)}
     if not k8s:
         props["logs"] = LOGS
+        props["desired_count"] = DESIRED_COUNT
     props["config"] = a["config"] if a["config"]["type"] != "object" else {**a["config"], "title": "Settings"}
     props.update(a["extra"])
     props["otel"] = OTEL
-    required = [k for k in props if k not in ("otel", "scripts")]
+    required = [k for k in props if k not in ("otel", "scripts", "desired_count")]
 
     ui = {"ui:order": list(props) + ["*"], "image": {"ui:order": ["repository", "tag"]},
           "ingress": {"ui:order": list(props["ingress"]["properties"])}}

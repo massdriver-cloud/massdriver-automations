@@ -78,8 +78,8 @@ and an optional `external_id`, or a type with `arn` and `token_level`, where the
 Massdriver identity token of that level. The `aws-ecs-cluster` type is an example in
 [examples/resource-types/aws-ecs-cluster](../examples/resource-types/aws-ecs-cluster). The bundle creates:
 
-- an ECS service with one Fargate task (ARM64). An init container writes the config file and router's **Scripts**
-  to task volumes, because the image has no shell.
+- an ECS service with one Fargate task (ARM64), or none when **Tasks** is 0, which pauses the automation. An init
+  container writes the config file and router's **Scripts** to task volumes, because the image has no shell.
 - a Secrets Manager secret with the secret environment variables, a CloudWatch log group, and a KMS key for both
 - a task execution role that can read only that secret and write only that log group
 - a target group with a health check on `/healthz`, and a rule for the host on the cluster's HTTPS listener
