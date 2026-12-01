@@ -2,7 +2,7 @@
 
 Runs [drift](../../automations/drift) on Amazon ECS with Fargate. Plans the instances of each check on a schedule, and alerts Slack when the cloud no longer matches the last deployment. Set the `DRIFT_RUN_TOKEN` secret to start checks with `POST https://<host>/drift/run?check=<name>`.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run drift`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run drift`, serves it under `/drift/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/drift/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Kubernetes is [massdriver-drift](../massdriver-drift). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 

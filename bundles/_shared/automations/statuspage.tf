@@ -34,6 +34,6 @@ resource "massdriver_resource" "website" {
   field = "website"
   name  = "${local.name_prefix} status page"
   resource = jsonencode({
-    url = "https://${local.host}/"
+    url = "https://${local.host}/statuspage/"
   })
 }

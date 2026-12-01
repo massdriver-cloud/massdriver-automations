@@ -15,12 +15,13 @@ To run an automation against a real organization, see [Run locally](README.md#ru
 
 ## Add an automation
 
-1. Make a package under `automations/<name>`. The name is lowercase with hyphens, and it is also the command
-   (`run <name>`).
+1. Make a package under `automations/<name>`. The name is lowercase with hyphens. It is the automation's key in the
+   config file, its path (`/<name>/`), and its argument to `run`.
 2. Implement `automation.Automation`, and `automation.Router` if it serves more routes. See
    [Write an automation](README.md#write-an-automation).
 3. Export a `Definition` with the event types it uses, and add it to `automations/registry.go`.
-4. Add `config.example.yaml` with a comment on every key. The tests load each example, so it must stay valid.
+4. Add `config.example.yaml`, a config file with only the automation's section, with a comment on every key. The
+   tests load each example, so it must stay valid.
 5. Add a `README.md` with what it does, its config, its environment variables, the
    `mass event destination create` command, and a `docker run` line.
 6. Add the automation to the table in the top-level README and in `bundles/README.md`. Add its settings form and

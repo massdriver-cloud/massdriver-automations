@@ -59,7 +59,7 @@ proposal stays open and the alert says to approve it in Massdriver.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_DRIFT` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -71,7 +71,7 @@ proposal stays open and the alert says to approve it in Massdriver.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `drift` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -97,7 +97,7 @@ With `resolve` or `propose`, the alert names the drift, and a reply in its threa
 ### Run a check now
 
 ```bash
-curl -X POST -H "Authorization: Bearer $DRIFT_RUN_TOKEN" "https://drift.example.com/drift/run?check=prod-nightly"
+curl -X POST -H "Authorization: Bearer $DRIFT_RUN_TOKEN" "https://automations.example.com/drift/run?check=prod-nightly"
 ```
 
 The response is `202`. A request for a check that does not exist gets `404`.
@@ -133,7 +133,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name drift \
-  --url https://drift.example.com/hooks/massdriver \
+  --url https://automations.example.com/drift/hooks/massdriver \
   --event-type deployment.completed \
   --event-type deployment.failed \
   --event-type deployment.aborted \
@@ -143,7 +143,7 @@ mass event destination create \
 The condition drops `PROVISION` and `DECOMMISSION` deployments, so Massdriver marks them `SKIPPED` and does not
 send them. The automation ignores plans that it did not start.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_DRIFT`.
 
 ## Run
 
@@ -153,7 +153,7 @@ docker run -p 8080:8080 \
   -v "$PWD/state:/state" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_DRIFT=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   -e DRIFT_RUN_TOKEN=... \
   -e STATE_DIR=/state \

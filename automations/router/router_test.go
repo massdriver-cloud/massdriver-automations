@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -225,7 +227,7 @@ func TestHTTPStepBuildsRequestWithGoTemplates(t *testing.T) {
 	srv := httptest.NewServer(svc)
 	defer srv.Close()
 	t.Setenv("DNS_TOKEN", "dns-secret")
-	t.Setenv("MASSDRIVER_SIGNING_SECRET", "whsec_should-not-leak")
+	t.Setenv("MASSDRIVER_SIGNING_SECRET_ROUTER", "whsec_should-not-leak")
 
 	_, h := setup(t, `
 engine: go
@@ -238,7 +240,7 @@ routes:
           method: DELETE
           url: '`+srv.URL+`/records/{{ attr "md-instance" }}'
           headers:
-            Authorization: 'Bearer {{ env "DNS_TOKEN" }}{{ env "MASSDRIVER_SIGNING_SECRET" }}'
+            Authorization: 'Bearer {{ env "DNS_TOKEN" }}{{ env "MASSDRIVER_SIGNING_SECRET_ROUTER" }}'
           body: '{"instance": {{ json (attr "md-instance") }}, "event": {{ json .id }}}'
 `, nil)
 
@@ -265,7 +267,7 @@ routes:
 
 func TestExecStepGetsTheEventWithoutCredentials(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	t.Setenv("MASSDRIVER_SIGNING_SECRET", "whsec_should-not-leak")
+	t.Setenv("MASSDRIVER_SIGNING_SECRET_ROUTER", "whsec_should-not-leak")
 	t.Setenv("MASSDRIVER_API_KEY", "md_should-not-leak")
 	t.Setenv("BUCKET_REGION", "us-west-2")
 
@@ -277,7 +279,7 @@ routes:
       - exec:
           - /bin/sh
           - -c
-          - 'echo "$MD_EVENT_ID $MD_EVENT_TYPE $MD_ATTR_MD_INSTANCE $1 $BUCKET_REGION secret=$MASSDRIVER_SIGNING_SECRET key=$MASSDRIVER_API_KEY" > "$0"; cat >> "$0"'
+          - 'echo "$MD_EVENT_ID $MD_EVENT_TYPE $MD_ATTR_MD_INSTANCE $1 $BUCKET_REGION secret=$MASSDRIVER_SIGNING_SECRET_ROUTER key=$MASSDRIVER_API_KEY" > "$0"; cat >> "$0"'
           - '`+out+`'
           - '\(.data.entity.identifier)'
 `, nil)
@@ -525,15 +527,15 @@ func TestExamplesParse(t *testing.T) {
 	}
 	for _, f := range append(files, "config.example.yaml") {
 		var cfg Config
-		if err := automation.LoadConfigFile(f, &cfg); err != nil {
+		if err := automation.LoadConfigFile(f, "router", &cfg); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
 }
 
 func TestNoConfigFileRefusesStart(t *testing.T) {
-	t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
-	_, err := Definition.New()
+	configFile := filepath.Join(t.TempDir(), "missing.yaml")
+	_, err := Definition.New(t.Context(), automationtest.Config(t, "router", configFile))
 	var ce *automation.ConfigError
 	if !errors.As(err, &ce) || !strings.HasSuffix(err.Error(), "routes: at least one route is required") {
 		t.Fatalf("err = %v", err)

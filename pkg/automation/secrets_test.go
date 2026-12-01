@@ -54,16 +54,16 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 	signingKey := []byte("leak-signing-key-0123456789abcdef")
 	dead := closedURL(t)
 	secrets := map[string]string{
-		"MASSDRIVER_API_KEY":        "md_leak_api_key",
-		"MASSDRIVER_SIGNING_SECRET": "whsec_" + base64.StdEncoding.EncodeToString(signingKey),
-		"SLACK_SIGNING_SECRET":      "leak-slack-signing-secret",
-		"GITHUB_TOKEN":              "ghp_leak_github_token",
-		"DD_API_KEY":                "leak-datadog-api-key",
-		"SPLUNK_HEC_TOKEN":          "leak-splunk-hec-token",
-		"CUSTOM_HEC_TOKEN":          "leak-custom-hec-token",
-		"TEAMS_WEBHOOK_URL":         dead + "/workflows/leak-teams-path",
-		"DRIFT_RUN_TOKEN":           "leak-drift-run-token",
-		"FREEZE_ADMIN_TOKEN":        "leak-freeze-admin-token",
+		"MASSDRIVER_API_KEY":                       "md_leak_api_key",
+		"MASSDRIVER_SIGNING_SECRET_AUDIT_ARCHIVER": "whsec_" + base64.StdEncoding.EncodeToString(signingKey),
+		"SLACK_SIGNING_SECRET":                     "leak-slack-signing-secret",
+		"GITHUB_TOKEN":                             "ghp_leak_github_token",
+		"DD_API_KEY":                               "leak-datadog-api-key",
+		"SPLUNK_HEC_TOKEN":                         "leak-splunk-hec-token",
+		"CUSTOM_HEC_TOKEN":                         "leak-custom-hec-token",
+		"TEAMS_WEBHOOK_URL":                        dead + "/workflows/leak-teams-path",
+		"DRIFT_RUN_TOKEN":                          "leak-drift-run-token",
+		"FREEZE_ADMIN_TOKEN":                       "leak-freeze-admin-token",
 	}
 	for k, v := range secrets {
 		t.Setenv(k, v)
@@ -87,6 +87,9 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator())
 	})
 
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+
 	// Startup of every automation, with its example config, as a bot and as a webhook.
 	for _, slackEnv := range []map[string]string{
 		{"SLACK_BOT_TOKEN": "xoxb-leak-bot-token", "SLACK_WEBHOOK_URL": ""},
@@ -99,8 +102,15 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 			}
 		}
 		for _, d := range automations.All {
-			t.Setenv("CONFIG_FILE", filepath.Join("..", "..", "automations", d.Name, "config.example.yaml"))
-			if _, err := d.New(); err != nil {
+			f, err := automation.ReadConfigFile(filepath.Join("..", "..", "automations", d.Name, "config.example.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			section, err := f.Config(d.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.New(ctx, section); err != nil {
 				slog.Error("exit", "automation", d.Name, "err", err)
 			}
 		}
@@ -108,20 +118,32 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 
 	// A config that names its own token variable, and a sink that fails.
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(cfgPath, []byte("splunk:\n  url: "+dead+"\n  token_env: CUSTOM_HEC_TOKEN\ndatadog:\n  url: "+dead+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("audit-archiver:\n  splunk:\n    url: "+dead+"\n    token_env: CUSTOM_HEC_TOKEN\n  datadog:\n    url: "+dead+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CONFIG_FILE", cfgPath)
-	archiver := definition(t, "audit-archiver")
-	a, err := archiver.New()
+	f, err := automation.ReadConfigFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, err := f.Config("audit-archiver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := definition(t, "audit-archiver").New(ctx, section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := automation.SigningSecretFromEnv(automation.DefaultSigningSecretEnv("audit-archiver"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Serve logs its startup and shutdown.
-	ctx, cancel := context.WithCancel(context.Background())
+	sctx, cancel := context.WithCancel(ctx)
 	served := make(chan error, 1)
-	go func() { served <- automation.Serve(ctx, "127.0.0.1:0", a) }()
+	go func() {
+		served <- automation.Serve(sctx, "127.0.0.1:0", automation.Mount{Name: "audit-archiver", Automation: a, SigningSecret: secret})
+	}()
 	time.Sleep(100 * time.Millisecond)
 	cancel()
 	if err := <-served; err != nil {
@@ -139,8 +161,7 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 	}
 
 	// One Slack post that fails, through the webhook.
-	t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
-	rb, err := definition(t, "rollback-on-failure").New()
+	rb, err := definition(t, "rollback-on-failure").New(ctx, automation.Config{Name: "rollback-on-failure"})
 	if err != nil {
 		t.Fatal(err)
 	}

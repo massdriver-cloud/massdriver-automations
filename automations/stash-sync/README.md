@@ -107,7 +107,7 @@ simulate mode, two replicas write different random values to the same entries.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_STASH_SYNC` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -117,7 +117,7 @@ simulate mode, two replicas write different random values to the same entries.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
+The config is the `stash-sync` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
 stops the automation at start.
 
 | Key | Default | |
@@ -252,12 +252,12 @@ destination, so create one that sends nothing:
 ```bash
 mass event destination create \
   --name stash-sync \
-  --url https://stash-sync.example.com/hooks/massdriver \
+  --url https://automations.example.com/stash-sync/hooks/massdriver \
   --event-type deployment.completed \
   --condition 'false'
 ```
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_STASH_SYNC`.
 
 ## Run
 
@@ -266,7 +266,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_STASH_SYNC=whsec_... \
   -e AWS_REGION=us-east-1 \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run stash-sync
 ```

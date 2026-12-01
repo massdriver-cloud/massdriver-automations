@@ -35,7 +35,7 @@ roll back. The attribute applies to the instances of the component in every envi
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -45,7 +45,7 @@ roll back. The attribute applies to the instances of the component in every envi
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `rollback-on-failure` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -84,7 +84,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name rollback-on-failure \
-  --url https://rollback.example.com/hooks/massdriver \
+  --url https://automations.example.com/rollback-on-failure/hooks/massdriver \
   --event-type deployment.failed \
   --event-type deployment.completed \
   --condition '.data.metadata.deployment_action == "PROVISION" and .data.attributes["autorollback"] == "true" and (.type == "deployment.failed" or ((.data.entity.message // "") | startswith("Rollback to deployment ")))'
@@ -96,7 +96,7 @@ is the reply in its notice's thread. If you change `attribute.key` or `attribute
 match. To act on one environment only, add
 `--attribute md-environment=prod`.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE`.
 
 ## Run
 
@@ -105,7 +105,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run rollback-on-failure
 ```

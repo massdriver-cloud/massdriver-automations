@@ -33,9 +33,9 @@ var Definition = automation.Definition{
 	Name:        "cost-explorer",
 	Description: "Serves a dashboard of instance costs that you can group, filter, and chart.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -50,7 +50,7 @@ var Definition = automation.Definition{
 		if err != nil {
 			return nil, err
 		}
-		go e.Loop(context.Background())
+		go e.Loop(ctx)
 		return e, nil
 	},
 }

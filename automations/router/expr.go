@@ -22,8 +22,8 @@ const (
 	exprTimeout = 2 * time.Second
 )
 
-// Routes run code from the configuration, so they must not see the credentials of the router itself.
-var hiddenEnv = []string{"MASSDRIVER_SIGNING_SECRET", "MASSDRIVER_API_KEY"}
+// Routes run code from the configuration, so they must not see the Massdriver credentials of the process.
+var hiddenEnv = []string{"MASSDRIVER_API_KEY"}
 
 func routeEnviron() []string {
 	var env []string
@@ -37,6 +37,9 @@ func routeEnviron() []string {
 }
 
 func isHidden(name string) bool {
+	if automation.IsSigningSecretEnv(name) {
+		return true
+	}
 	for _, h := range hiddenEnv {
 		if name == h {
 			return true

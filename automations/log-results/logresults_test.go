@@ -24,7 +24,7 @@ var secret = []byte("0123456789abcdef0123456789abcdef")
 func exampleConfig(t *testing.T) *Config {
 	t.Helper()
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "log-results", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	return &cfg

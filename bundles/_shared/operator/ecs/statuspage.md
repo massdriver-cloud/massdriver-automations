@@ -9,7 +9,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}statuspage.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}statuspage.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/statuspage/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Title:** {{#params.config.site.title}}{{params.config.site.title}}{{/params.config.site.title}}{{^params.config.site.title}}Status{{/params.config.site.title}}
 - **Alarms count after:** {{#params.config.min_duration}}`{{params.config.min_duration}}`{{/params.config.min_duration}}{{^params.config.min_duration}}`2m`{{/params.config.min_duration}}
 - **Pages:**

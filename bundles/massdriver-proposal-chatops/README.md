@@ -1,8 +1,8 @@
 # massdriver-proposal-chatops
 
-Runs [proposal-chatops](../../automations/proposal-chatops) on a Kubernetes cluster. Posts each proposed deployment to Slack with Approve and Reject buttons. Needs the `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` secrets. Set the Slack app's interactivity URL to `https://<host>/slack/interactions`.
+Runs [proposal-chatops](../../automations/proposal-chatops) on a Kubernetes cluster. Posts each proposed deployment to Slack with Approve and Reject buttons. Needs the `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` secrets. Set the Slack app's interactivity URL to `https://<host>/proposal-chatops/slack/interactions`.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run proposal-chatops`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run proposal-chatops`, serves it under `/proposal-chatops/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/proposal-chatops/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Amazon ECS is [massdriver-proposal-chatops-ecs](../massdriver-proposal-chatops-ecs). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
 

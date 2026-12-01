@@ -372,7 +372,7 @@ def automations(k8s):
                                                                    DEPLOY_ACTIONS]},
                   uniqueItems=True, minItems=1)
     window = obj("Window", {
-        "name": s("Name", "Unique. `POST /freeze/lift?window=<name>` uses it.", pattern="^[a-z0-9][a-z0-9-]*$",
+        "name": s("Name", "Unique. `POST /freeze-guard/lift?window=<name>` uses it.", pattern="^[a-z0-9][a-z0-9-]*$",
                   message={"pattern": "Must be lowercase letters, numbers, and hyphens."}),
         "match": values_map("Attributes", "Attributes of the instances and environments to freeze. `*` matches "
                             "any value. Empty freezes everything."),
@@ -400,7 +400,7 @@ def automations(k8s):
         title="Change freezes",
         description="During each window, adds deny policies for deployments to every custom group except the "
                     "exempt groups, and removes them when it ends. Set the `FREEZE_ADMIN_TOKEN` secret to "
-                    "lift a window early with `POST https://<host>/freeze/lift?window=<name>`.",
+                    "lift a window early with `POST https://<host>/freeze-guard/lift?window=<name>`.",
         config=obj("Windows", {
             "timezone": s("Default time zone", default="UTC", **TIMEZONE),
             "exempt_groups": arr("Exempt groups", GROUPS, "Groups that every window leaves alone, such as the "
@@ -608,7 +608,7 @@ def automations(k8s):
         title="Slack approvals",
         description="Posts each proposed deployment to Slack with Approve and Reject buttons. Needs the "
                     "`SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` secrets. Set the Slack app's interactivity URL "
-                    "to `https://<host>/slack/interactions`.",
+                    "to `https://<host>/proposal-chatops/slack/interactions`.",
         config=obj("Slack", {
             "slack": obj("Slack", {
                 "channel": s("Channel", "The channel for proposals. Invite the app to a private channel.",
@@ -830,8 +830,9 @@ def automations(k8s):
         config=obj("Status page", {
             "site": obj("Site", {
                 "title": s("Title", default="Status"),
-                "base_url": s("Base URL", "Absolute URLs in the Atom feed and `status.json` start with this.",
-                              examples=["https://status.acme.com"], **HTTPS),
+                "base_url": s("Base URL", "Absolute URLs in the Atom feed and `status.json` start with this. The site "
+                              "is under `/statuspage/` of the host.",
+                              examples=["https://status.acme.com/statuspage"], **HTTPS),
                 "logo": s("Logo URL", **HTTPS),
                 "accent_color": s("Accent color", default="#2563eb", pattern="^#[0-9a-fA-F]{3,8}$",
                                   message={"pattern": "Must be a hex color, such as #2563eb."}),
@@ -993,7 +994,7 @@ SECRET_DEFS = {
                             "description": "Callers of `POST /upgrade-train/run` and `POST /upgrade-train/halt` send "
                                            "it as `Authorization: Bearer <token>`."},
     "FREEZE_ADMIN_TOKEN": {"title": "Admin token",
-                           "description": "Callers of `POST /freeze/lift` send it as `Authorization: Bearer <token>`."},
+                           "description": "Callers of `POST /freeze-guard/lift` send it as `Authorization: Bearer <token>`."},
     "GITHUB_TOKEN": {"title": "GitHub token",
                      "description": "Needs `Deployments` write and `Metadata` read, or the `repo_deployment` scope."},
     "PARAMS_MASK_KEY": {"title": "Mask key",
@@ -1083,7 +1084,7 @@ def ingress(k8s, name):
     if k8s:
         return obj("Ingress", {
             "host": s("Host", f"Where the automation is served, such as `{name}.automations.acme.com`. Point it at "
-                      "the ingress controller. Massdriver sends events to `https://<host>/hooks/massdriver`.",
+                      f"the ingress controller. Massdriver sends events to `https://<host>/{name}/hooks/massdriver`.",
                       pattern=HOST, message=HOST_MESSAGE),
             "class_name": s("Ingress class", "Empty uses the default class of the cluster."),
             "cluster_issuer": s("cert-manager ClusterIssuer", "Issues a certificate for the host. Leave empty when "
@@ -1094,7 +1095,7 @@ def ingress(k8s, name):
     return obj("Ingress", {
         "host": s("Host", f"Where the automation is served. Empty uses `{name}.<domain of the cluster's hosted "
                   "zone>`. The load balancer's HTTPS listener needs a certificate for it. Massdriver sends events "
-                  "to `https://<host>/hooks/massdriver`.", pattern=HOST, message=HOST_MESSAGE),
+                  f"to `https://<host>/{name}/hooks/massdriver`.", pattern=HOST, message=HOST_MESSAGE),
         "dns_records": b("Create a DNS record", "Creates a CNAME record to the load balancer when the host is in "
                          "the cluster's hosted zone.", default=True),
     }, required=["dns_records"])
@@ -1175,8 +1176,9 @@ def readme(name, a, k8s):
         f"Runs [{name}](../../automations/{name}) on {platform}. {a['description']}",
         "",
         f"The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run {name}`, serves "
-        "it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` "
-        "with only the events the automation uses. **Settings** has the keys of the automation's config file.",
+        f"it under `/{name}/` of **Ingress > Host**, and creates a Massdriver event destination to "
+        f"`https://<host>/{name}/hooks/massdriver` with only the events the automation uses. **Settings** has the "
+        f"keys of the automation's section of the config file.",
         "",
         f"The same automation on {'Amazon ECS' if k8s else 'Kubernetes'} is [{other}](../{other}). See "
         f"[{'Kubernetes' if k8s else 'Amazon ECS'}](../README.md#{'kubernetes' if k8s else 'amazon-ecs'}) for what the "

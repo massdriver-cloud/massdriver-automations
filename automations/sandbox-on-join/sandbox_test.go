@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -430,7 +432,7 @@ sandboxes:
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "sandbox-on-join", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Sandboxes) != 1 || !cfg.Sandboxes[0].DeleteAfterDecommission {
@@ -439,8 +441,8 @@ func TestExampleConfigLoads(t *testing.T) {
 }
 
 func TestNoConfigFileRefusesStart(t *testing.T) {
-	t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
-	_, err := Definition.New()
+	configFile := filepath.Join(t.TempDir(), "missing.yaml")
+	_, err := Definition.New(t.Context(), automationtest.Config(t, "sandbox-on-join", configFile))
 	var ce *automation.ConfigError
 	if !errors.As(err, &ce) || !strings.HasSuffix(err.Error(), "sandboxes: at least one rule is required") {
 		t.Fatalf("err = %v", err)

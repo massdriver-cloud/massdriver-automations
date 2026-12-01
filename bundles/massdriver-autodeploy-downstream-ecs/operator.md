@@ -5,7 +5,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}autodeploy-downstream.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}autodeploy-downstream.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/autodeploy-downstream/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Rules:** {{^params.config.rules}}none; dependents with `autodeploy=true` deploy{{/params.config.rules}}
 {{#params.config.rules}}
   - {{name}}: {{#action}}`{{action}}`{{/action}}{{^action}}`deploy`{{/action}}

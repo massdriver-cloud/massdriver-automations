@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -41,9 +40,9 @@ var Definition = automation.Definition{
 	Name:        "release-notes",
 	Description: "Posts new bundle versions and the instances that can upgrade to Slack and Microsoft Teams.",
 	Events:      []string{"repo.published"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -58,7 +57,7 @@ var Definition = automation.Definition{
 			cfg.Teams.webhookURL = v[cfg.Teams.WebhookURLEnv]
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.Slack.Channel)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.Slack.Channel)
 		if !sl.Sends(cfg.Slack.Channel) && !cfg.Teams.Enabled {
 			return nil, errors.New("nothing to post to: set slack.channel with SLACK_BOT_TOKEN, set SLACK_WEBHOOK_URL, or set teams.enabled")
 		}

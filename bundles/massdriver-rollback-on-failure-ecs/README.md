@@ -2,7 +2,7 @@
 
 Runs [rollback-on-failure](../../automations/rollback-on-failure) on Amazon ECS with Fargate. When a deployment of an opted-in instance fails, deploys its last completed deployment again.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run rollback-on-failure`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run rollback-on-failure`, serves it under `/rollback-on-failure/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/rollback-on-failure/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Kubernetes is [massdriver-rollback-on-failure](../massdriver-rollback-on-failure). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 

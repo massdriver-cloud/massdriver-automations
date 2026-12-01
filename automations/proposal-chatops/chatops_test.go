@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/slack"
@@ -341,9 +343,9 @@ func TestStartNeedsABotTokenAndAChannel(t *testing.T) {
 	t.Setenv("SLACK_BOT_TOKEN", "")
 	t.Setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/x")
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	t.Setenv("CONFIG_FILE", path)
+	configFile := path
 
-	_, err := Definition.New()
+	_, err := Definition.New(t.Context(), automationtest.Config(t, "proposal-chatops", configFile))
 	var ce *automation.ConfigError
 	if !errors.As(err, &ce) || !strings.HasSuffix(err.Error(), "slack.channel is required") {
 		t.Fatalf("no config: err = %v", err)
@@ -352,11 +354,11 @@ func TestStartNeedsABotTokenAndAChannel(t *testing.T) {
 	if err := os.WriteFile(path, []byte("slack:\n  channel: \"#deploys\"\n  allowed_users: [U0LEAD]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Definition.New(); err == nil || err.Error() != "missing required env vars: [SLACK_BOT_TOKEN]" {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "proposal-chatops", configFile)); err == nil || err.Error() != "missing required env vars: [SLACK_BOT_TOKEN]" {
 		t.Fatalf("webhook only: err = %v", err)
 	}
 	t.Setenv("SLACK_BOT_TOKEN", "xoxb-1")
-	a, err := Definition.New()
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "proposal-chatops", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +369,7 @@ func TestStartNeedsABotTokenAndAChannel(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "proposal-chatops", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Slack.Channel != "#deploys" || cfg.Slack.ChannelAttribute == "" || len(cfg.Slack.AllowedUsers) != 2 {

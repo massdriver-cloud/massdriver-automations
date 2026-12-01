@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/slack/slacktest"
@@ -390,10 +392,10 @@ func TestConfigSelectsTheAttribute(t *testing.T) {
 	if err := os.WriteFile(path, []byte("attribute: {key: rollback, value: \"yes\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CONFIG_FILE", path)
+	configFile := path
 	t.Setenv("MASSDRIVER_ORGANIZATION_ID", "acme")
 	t.Setenv("MASSDRIVER_API_KEY", "md_test")
-	a, err := Definition.New()
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "rollback-on-failure", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,14 +407,14 @@ func TestConfigSelectsTheAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ce *automation.ConfigError
-	if _, err := Definition.New(); !errors.As(err, &ce) || !strings.HasSuffix(err.Error(), "attribute.key and attribute.value must not be empty") {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "rollback-on-failure", configFile)); !errors.As(err, &ce) || !strings.HasSuffix(err.Error(), "attribute.key and attribute.value must not be empty") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestExampleConfigLoads(t *testing.T) {
 	cfg := DefaultConfig()
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "rollback-on-failure", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Attribute.Key != "autorollback" || cfg.Slack.Channel == "" {

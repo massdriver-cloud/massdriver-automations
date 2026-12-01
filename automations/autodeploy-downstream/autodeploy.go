@@ -33,9 +33,9 @@ var Definition = automation.Definition{
 	Name:        "autodeploy-downstream",
 	Description: "Deploys opted-in dependents when an instance deploys.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()

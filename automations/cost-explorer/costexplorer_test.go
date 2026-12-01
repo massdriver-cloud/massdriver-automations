@@ -201,7 +201,7 @@ func TestHandleAsksForARefreshOnProvisionAndDecommission(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "cost-explorer", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Dimensions) != 6 || time.Duration(cfg.Refresh) != time.Hour || cfg.HistoryDays != 90 {

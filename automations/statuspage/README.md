@@ -55,7 +55,7 @@ are not downtime.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_STATUSPAGE` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -70,7 +70,7 @@ needs `stash:view` on those environments and their instances. Without it, the st
 
 ### Config file
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
+The config is the `statuspage` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
 stops the automation at start. The smallest config is:
 
 ```yaml
@@ -136,14 +136,17 @@ missed, such as an entry set before it started. An entry that expires disappears
 
 ## Paths
 
+The site is under `/statuspage/` of the host. Set `site.base_url` to match, such as
+`https://status.example.com/statuspage`.
+
 | Path | |
 |---|---|
-| `/` | The first page. |
-| `/<slug>/` | Each page. |
-| `/<slug>/feed.atom`, `/feed.atom` | Atom feed of the incidents of a page. |
-| `/<slug>/badge.svg`, `/badge.svg` | Status badge of a page. |
-| `/api/status.json` | Status, components, uptime, incidents, and scheduled maintenance of every page. |
-| `POST /hooks/massdriver` | Events from Massdriver. |
+| `/statuspage/` | The first page. |
+| `/statuspage/<slug>/` | Each page. |
+| `/statuspage/<slug>/feed.atom`, `/statuspage/feed.atom` | Atom feed of the incidents of a page. |
+| `/statuspage/<slug>/badge.svg`, `/statuspage/badge.svg` | Status badge of a page. |
+| `/statuspage/api/status.json` | Status, components, uptime, incidents, and scheduled maintenance of every page. |
+| `POST /statuspage/hooks/massdriver` | Events from Massdriver. |
 
 `output_dir` gets the same files at the same paths, such as `index.html`, `acme/index.html`, and
 `api/status.json`. Links are relative, so you can sync the directory to S3 or GitHub Pages.
@@ -153,7 +156,7 @@ missed, such as an entry set before it started. An entry that expires disappears
 ```bash
 mass event destination create \
   --name statuspage \
-  --url https://status.example.com/hooks/massdriver \
+  --url https://automations.example.com/statuspage/hooks/massdriver \
   --event-type 'alarm.*' \
   --event-type alarm_state.created \
   --event-type deployment.started \
@@ -175,7 +178,7 @@ Leave out the two `stash_entry` types when `stash` is off. The last line drops t
 List the environment identifiers of your config in `IN(...)`. When every environment is in one project, also
 add `--attribute md-project=<project>`.
 
-Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET_STATUSPAGE`.
 
 ## Run
 
@@ -185,7 +188,7 @@ docker run -p 8080:8080 \
   -v "$PWD/state:/state" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_STATUSPAGE=whsec_... \
   -e STATE_DIR=/state \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run statuspage
 ```

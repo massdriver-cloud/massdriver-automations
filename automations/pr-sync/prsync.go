@@ -30,9 +30,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Writes the pull requests of a project's GitHub repositories to the project's stash, for notes.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		v, err := automation.RequireEnv(cfg.GitHub.TokenEnv)
@@ -45,7 +45,7 @@ var Definition = automation.Definition{
 		}
 		gh := &GraphQLGitHub{URL: cfg.GitHub.GraphQLURL, Token: v[cfg.GitHub.TokenEnv], HTTP: automation.HTTPClient(0)}
 		s := New(&cfg, gh, &GraphQLStash{API: api}, time.Now)
-		go s.Run(context.Background())
+		go s.Run(ctx)
 		return s, nil
 	},
 }
@@ -111,7 +111,7 @@ func (s *Sync) Handle(context.Context, automation.Event) error { return nil }
 
 // Run runs a cycle now and then on each interval, until ctx is done.
 func (s *Sync) Run(ctx context.Context) {
-	slog.Default().Info("pr sync started", "interval", time.Duration(s.cfg.Interval).String(),
+	automation.Logger(ctx).Info("pr sync started", "interval", time.Duration(s.cfg.Interval).String(),
 		"projects", len(s.cfg.Projects))
 	t := time.NewTicker(time.Duration(s.cfg.Interval))
 	defer t.Stop()

@@ -24,9 +24,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Copies cloud metrics into Massdriver stash entries, so widgets show health, usage, and traffic.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -38,7 +38,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		s := New(&cfg, &GraphQLStash{API: api}, api, sources, time.Now, nil)
-		go s.Run(context.Background())
+		go s.Run(ctx)
 		return s, nil
 	},
 }
@@ -111,7 +111,7 @@ func (s *Sync) Handle(context.Context, automation.Event) error { return nil }
 
 // Run runs a cycle now and then on each interval, until ctx is done or a scenario that does not loop ends.
 func (s *Sync) Run(ctx context.Context) {
-	log := slog.Default()
+	log := automation.Logger(ctx)
 	log.Info("stash sync started", "mode", s.cfg.Mode, "interval", time.Duration(s.cfg.Interval).String(),
 		"metrics", len(s.cfg.Metrics))
 	t := time.NewTicker(time.Duration(s.cfg.Interval))

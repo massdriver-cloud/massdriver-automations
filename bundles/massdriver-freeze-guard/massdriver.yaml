@@ -1,6 +1,6 @@
 name: massdriver-freeze-guard
 description: During each window, adds deny policies for deployments to every custom group except the exempt groups, and
-  removes them when it ends. Set the `FREEZE_ADMIN_TOKEN` secret to lift a window early with `POST https://<host>/freeze/lift?window=<name>`.
+  removes them when it ends. Set the `FREEZE_ADMIN_TOKEN` secret to lift a window early with `POST https://<host>/freeze-guard/lift?window=<name>`.
   Runs on a Kubernetes cluster, with an event destination that sends it only the events it uses.
 source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-freeze-guard
 version: 0.1.0
@@ -46,7 +46,7 @@ params:
           type: string
           title: Host
           description: Where the automation is served, such as `freeze-guard.automations.acme.com`. Point it at the ingress
-            controller. Massdriver sends events to `https://<host>/hooks/massdriver`.
+            controller. Massdriver sends events to `https://<host>/freeze-guard/hooks/massdriver`.
           pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
           message:
             pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.
@@ -130,7 +130,7 @@ params:
               name:
                 type: string
                 title: Name
-                description: Unique. `POST /freeze/lift?window=<name>` uses it.
+                description: Unique. `POST /freeze-guard/lift?window=<name>` uses it.
                 pattern: ^[a-z0-9][a-z0-9-]*$
                 message:
                   pattern: Must be lowercase letters, numbers, and hyphens.
@@ -267,7 +267,7 @@ app:
         when the bot token is set.
     FREEZE_ADMIN_TOKEN:
       title: Admin token
-      description: 'Callers of `POST /freeze/lift` send it as `Authorization: Bearer <token>`.'
+      description: 'Callers of `POST /freeze-guard/lift` send it as `Authorization: Bearer <token>`.'
     OTEL_EXPORTER_OTLP_HEADERS:
       title: OTLP headers
       description: Headers for the OTLP endpoint, as `key=value` pairs separated by commas, such as `authorization=Bearer

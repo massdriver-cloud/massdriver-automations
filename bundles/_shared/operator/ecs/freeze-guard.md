@@ -5,7 +5,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}freeze-guard.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}freeze-guard.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/freeze-guard/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Time zone:** {{#params.config.timezone}}{{params.config.timezone}}{{/params.config.timezone}}{{^params.config.timezone}}UTC{{/params.config.timezone}}
 - **Windows:** {{#params.config.windows}}`{{name}}` {{/params.config.windows}}{{^params.config.windows}}none{{/params.config.windows}}
 - **Exempt groups:** {{#params.config.exempt_groups}}`{{.}}` {{/params.config.exempt_groups}}{{^params.config.exempt_groups}}none{{/params.config.exempt_groups}}
@@ -29,7 +29,7 @@ Needs the **Admin token** secret. Anyone with it can lift a freeze.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $FREEZE_ADMIN_TOKEN" \
-  "https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}freeze-guard.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/freeze/lift?window=<window name>"
+  "https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}freeze-guard.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/freeze-guard/lift?window=<window name>"
 ```
 
 - **`200`:** lifted. The deny policies are deleted. A weekly window comes back at its next start. A fixed window stays lifted until it ends.

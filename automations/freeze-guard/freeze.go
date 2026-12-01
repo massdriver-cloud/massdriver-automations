@@ -42,9 +42,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Adds deny policies for deployment actions to groups during change freeze windows.",
 	Events:      []string{"group.created", "group.updated", "group.deleted"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -52,7 +52,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.channels()...)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.channels()...)
 		g, err := New(api, sl, cfg.windows, Options{
 			StateDir:   os.Getenv("STATE_DIR"),
 			AdminToken: os.Getenv("FREEZE_ADMIN_TOKEN"),
@@ -60,7 +60,8 @@ var Definition = automation.Definition{
 		if err != nil {
 			return nil, err
 		}
-		go g.Run(context.Background(), time.Minute)
+		g.log = automation.Logger(ctx)
+		go g.Run(ctx, time.Minute)
 		return g, nil
 	},
 }
@@ -79,6 +80,8 @@ type Guard struct {
 	opts    Options
 	now     func() time.Time
 	wake    chan struct{}
+	// log is for work that has no context of its own.
+	log *slog.Logger
 
 	mu sync.Mutex
 	st state
@@ -93,7 +96,7 @@ func New(api *massdriver.Client, sl *slack.Client, windows []Window, opts Option
 	if err != nil {
 		return nil, fmt.Errorf("state: %w", err)
 	}
-	return &Guard{api: api, slack: sl, windows: windows, opts: opts, now: time.Now, wake: make(chan struct{}, 1), st: st, adopt: !found}, nil
+	return &Guard{api: api, slack: sl, windows: windows, opts: opts, now: time.Now, wake: make(chan struct{}, 1), st: st, adopt: !found, log: slog.Default()}, nil
 }
 
 // Run reconciles at start, every interval, and after each group event, until ctx ends.
@@ -103,7 +106,7 @@ func (g *Guard) Run(ctx context.Context, interval time.Duration) {
 	for {
 		rctx, cancel := context.WithTimeout(ctx, interval)
 		if err := g.Reconcile(rctx); err != nil {
-			slog.Error("reconcile failed", "err", err)
+			automation.Logger(ctx).Error("reconcile failed", "err", err)
 		}
 		cancel()
 		select {
@@ -127,12 +130,12 @@ func (g *Guard) Handle(_ context.Context, ev automation.Event) error {
 	return nil
 }
 
-// Routes serves POST /freeze/lift?window=<name> when an admin token is set.
+// Routes serves POST /freeze-guard/lift?window=<name> when an admin token is set.
 func (g *Guard) Routes(mux *http.ServeMux) {
 	if g.opts.AdminToken == "" {
 		return
 	}
-	mux.HandleFunc("POST /freeze/lift", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /lift", func(w http.ResponseWriter, r *http.Request) {
 		want := []byte("Bearer " + g.opts.AdminToken)
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -183,7 +186,7 @@ func (g *Guard) Lift(name string) (time.Time, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.st.Lifts[name] = until
-	slog.Info("lift requested", "window", name, "until", until.UTC().Format(time.RFC3339))
+	g.log.Info("lift requested", "window", name, "until", until.UTC().Format(time.RFC3339))
 	return until, saveState(g.opts.StateDir, g.st)
 }
 
@@ -388,7 +391,7 @@ func (g *Guard) adoptMatching(groups []group) {
 				}
 				g.st.Policies[w.Name][gr.ID] = p.ID
 				owned[p.ID] = true
-				slog.Info("policy adopted", "window", w.Name, "group", gr.Name, "group_id", gr.ID, "policy_id", p.ID)
+				g.log.Info("policy adopted", "window", w.Name, "group", gr.Name, "group_id", gr.ID, "policy_id", p.ID)
 				break
 			}
 		}

@@ -34,9 +34,9 @@ const (
 var Definition = automation.Definition{
 	Name:        "audit-archiver",
 	Description: "Archives every event, unchanged, in S3, Splunk, or Datadog.",
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		if err := cfg.readSecrets(); err != nil {
@@ -51,7 +51,7 @@ var Definition = automation.Definition{
 			if cfg.S3.Region != "" {
 				opts = append(opts, awsconfig.WithRegion(cfg.S3.Region))
 			}
-			awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), opts...)
+			awsCfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
 			if err != nil {
 				return nil, err
 			}

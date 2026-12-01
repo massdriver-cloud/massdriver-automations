@@ -57,9 +57,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Plans instances on a schedule, alerts Slack about drift, and can re-apply the deployed configuration.",
 	Events:      []string{"deployment.completed", "deployment.failed", "deployment.aborted"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -67,7 +67,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.channels()...)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.channels()...)
 		d, err := New(api, sl, &cfg, Options{
 			RunToken: os.Getenv("DRIFT_RUN_TOKEN"),
 			StateDir: os.Getenv("STATE_DIR"),
@@ -75,15 +75,16 @@ var Definition = automation.Definition{
 		if err != nil {
 			return nil, err
 		}
+		d.log = automation.Logger(ctx)
 		c := cron.New()
-		if err := d.Schedule(c); err != nil {
+		if err := d.Schedule(ctx, c); err != nil {
 			return nil, err
 		}
 		c.Start()
-		go d.Resume()
+		go d.Resume(ctx)
 		go func() {
 			for range time.Tick(5 * time.Minute) {
-				d.Prune()
+				d.Prune(ctx)
 			}
 		}()
 		return d, nil
@@ -105,6 +106,8 @@ type Drift struct {
 	opts    Options
 	now     func() time.Time
 	run     func(func())
+	// log is for work that has no context of its own.
+	log *slog.Logger
 
 	// handleMu serializes plan results, so two deliveries of one event cannot both resolve.
 	handleMu sync.Mutex
@@ -122,18 +125,18 @@ func New(api *massdriver.Client, sl *slack.Client, cfg *Config, opts Options) (*
 	}
 	return &Drift{
 		api: api, results: massdriver.NewResults(api, cfg.Results), slack: sl, cfg: cfg, opts: opts,
-		now: time.Now, run: func(f func()) { go f() }, st: st,
+		now: time.Now, run: func(f func()) { go f() }, st: st, log: slog.Default(),
 	}, nil
 }
 
 // Schedule adds every check that has a schedule to c.
-func (d *Drift) Schedule(c *cron.Cron) error {
+func (d *Drift) Schedule(ctx context.Context, c *cron.Cron) error {
 	for _, ch := range d.cfg.Checks {
 		if ch.Schedule == "" {
 			continue
 		}
 		name := ch.Name
-		if _, err := c.AddFunc(ch.spec(), func() { d.runLogged(context.Background(), name) }); err != nil {
+		if _, err := c.AddFunc(ch.spec(), func() { d.runLogged(ctx, name) }); err != nil {
 			return fmt.Errorf("check %s: %w", name, err)
 		}
 	}
@@ -141,9 +144,9 @@ func (d *Drift) Schedule(c *cron.Cron) error {
 }
 
 // Resume starts the queued plans that a restart interrupted.
-func (d *Drift) Resume() {
+func (d *Drift) Resume(ctx context.Context) {
 	for i := range d.cfg.Checks {
-		d.fill(context.Background(), &d.cfg.Checks[i])
+		d.fill(ctx, &d.cfg.Checks[i])
 	}
 }
 
@@ -152,7 +155,7 @@ func (d *Drift) Routes(mux *http.ServeMux) {
 	if d.opts.RunToken == "" {
 		return
 	}
-	mux.HandleFunc("POST /drift/run", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
 		want := []byte("Bearer " + d.opts.RunToken)
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -581,8 +584,8 @@ func (d *Drift) finishRun(ctx context.Context, ch *Check) {
 }
 
 // Prune gives up on plans that never reported a result.
-func (d *Drift) Prune() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+func (d *Drift) Prune(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	d.handleMu.Lock()
 	d.mu.Lock()
@@ -604,9 +607,9 @@ func (d *Drift) Prune() {
 			text := fmt.Sprintf("Drift check for %s (check %s) has no result: the plan did not finish within %s.\nPlan: %s",
 				p.Instance, ch.Name, planTimeout, d.planLink(p, id))
 			if _, err := d.notify(ctx, ch, slack.Message{Text: text}); err != nil {
-				slog.Error("slack post failed", "check", ch.Name, "err", err)
+				automation.Logger(ctx).Error("slack post failed", "check", ch.Name, "err", err)
 			}
-			slog.Warn("plan timed out", "check", ch.Name, "instance", p.Instance, "deployment_id", id)
+			automation.Logger(ctx).Warn("plan timed out", "check", ch.Name, "instance", p.Instance, "deployment_id", id)
 		}
 		d.finishPlan(p, id, "failed")
 	}
@@ -736,6 +739,6 @@ func (d *Drift) notify(ctx context.Context, ch *Check, msg slack.Message) (slack
 
 func (d *Drift) saveLocked() {
 	if err := saveState(d.opts.StateDir, d.st); err != nil {
-		slog.Error("state save failed", "err", err)
+		d.log.Error("state save failed", "err", err)
 	}
 }

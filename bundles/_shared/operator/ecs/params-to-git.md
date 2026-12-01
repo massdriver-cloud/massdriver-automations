@@ -5,7 +5,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}params-to-git.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}params-to-git.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/params-to-git/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Default repository:** `{{params.config.defaults.repo}}`, branch {{#params.config.defaults.branch}}`{{params.config.defaults.branch}}`{{/params.config.defaults.branch}}{{^params.config.defaults.branch}}`main`{{/params.config.defaults.branch}}, strategy {{#params.config.defaults.strategy}}`{{params.config.defaults.strategy}}`{{/params.config.defaults.strategy}}{{^params.config.defaults.strategy}}`push`{{/params.config.defaults.strategy}}
 - **File:** `<root>/<project>/<environment>/<component>/params.json`
 - **Mappings:**{{^params.config.mappings}} none{{/params.config.mappings}}

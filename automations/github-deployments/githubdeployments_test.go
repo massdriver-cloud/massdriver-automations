@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -341,13 +343,13 @@ func TestStartReadsTheTokenFromTheNamedEnvVar(t *testing.T) {
 	if err := os.WriteFile(path, []byte("github:\n  token_env: GHE_TOKEN\n  api_url: https://ghe.example.com/api/v3/\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CONFIG_FILE", path)
+	configFile := path
 	t.Setenv("GHE_TOKEN", "")
-	if _, err := Definition.New(); err == nil || err.Error() != "missing required env vars: [GHE_TOKEN]" {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "github-deployments", configFile)); err == nil || err.Error() != "missing required env vars: [GHE_TOKEN]" {
 		t.Fatalf("err = %v", err)
 	}
 	t.Setenv("GHE_TOKEN", "ghp_enterprise")
-	a, err := Definition.New()
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "github-deployments", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,8 +369,8 @@ func TestStartRefusesBadConfig(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("CONFIG_FILE", path)
-		_, err := Definition.New()
+		configFile := path
+		_, err := Definition.New(t.Context(), automationtest.Config(t, "github-deployments", configFile))
 		var ce *automation.ConfigError
 		if !errors.As(err, &ce) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want %q", body, err, want)
@@ -378,7 +380,7 @@ func TestStartRefusesBadConfig(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	cfg := DefaultConfig()
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "github-deployments", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.GitHub.RepoAttribute != "github_repo" || cfg.Massdriver.URL() != "https://app.massdriver.cloud" {

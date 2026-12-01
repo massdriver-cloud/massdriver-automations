@@ -474,7 +474,7 @@ func TestConfigDefaults(t *testing.T) {
 
 func TestConfigExampleLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "scorecards", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Scorecards) != 1 || len(cfg.Scorecards[0].Checks) != 5 {

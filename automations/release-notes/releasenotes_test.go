@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 	slackpkg "github.com/massdriver-cloud/massdriver-automations/pkg/slack"
@@ -271,18 +273,18 @@ func TestStartNeedsSomewhereToPost(t *testing.T) {
 	t.Setenv("SLACK_WEBHOOK_URL", "")
 	t.Setenv("TEAMS_WEBHOOK_URL", "")
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	t.Setenv("CONFIG_FILE", path)
+	configFile := path
 
-	if _, err := Definition.New(); err == nil || !strings.HasPrefix(err.Error(), "nothing to post to") {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile)); err == nil || !strings.HasPrefix(err.Error(), "nothing to post to") {
 		t.Fatalf("no destination: err = %v", err)
 	}
 	t.Setenv("SLACK_BOT_TOKEN", "xoxb-1")
-	if _, err := Definition.New(); err == nil || !strings.HasPrefix(err.Error(), "nothing to post to") {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile)); err == nil || !strings.HasPrefix(err.Error(), "nothing to post to") {
 		t.Fatalf("bot token without a channel: err = %v", err)
 	}
 	t.Setenv("SLACK_BOT_TOKEN", "")
 	t.Setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/x")
-	if _, err := Definition.New(); err != nil {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile)); err != nil {
 		t.Fatalf("webhook: err = %v", err)
 	}
 
@@ -290,11 +292,11 @@ func TestStartNeedsSomewhereToPost(t *testing.T) {
 	if err := os.WriteFile(path, []byte("teams:\n  enabled: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Definition.New(); err == nil || err.Error() != "missing required env vars: [TEAMS_WEBHOOK_URL]" {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile)); err == nil || err.Error() != "missing required env vars: [TEAMS_WEBHOOK_URL]" {
 		t.Fatalf("teams without its URL: err = %v", err)
 	}
 	t.Setenv("TEAMS_WEBHOOK_URL", "https://example.webhook.office.com/x")
-	a, err := Definition.New()
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,14 +308,14 @@ func TestStartNeedsSomewhereToPost(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ce *automation.ConfigError
-	if _, err := Definition.New(); !errors.As(err, &ce) {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "release-notes", configFile)); !errors.As(err, &ce) {
 		t.Fatalf("unknown key: err = %v", err)
 	}
 }
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "release-notes", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Slack.Channel != "#releases" || !cfg.Teams.Enabled || cfg.Teams.WebhookURLEnv != "TEAMS_WEBHOOK_URL" {

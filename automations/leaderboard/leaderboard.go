@@ -34,9 +34,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Ranks the authors of GitHub pull requests and writes the top players to environment leaderboards.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -52,7 +52,7 @@ var Definition = automation.Definition{
 			gh = &GraphQLGitHub{URL: cfg.GitHub.GraphQLURL, Token: v[cfg.GitHub.TokenEnv], HTTP: automation.HTTPClient(0)}
 		}
 		l := New(&cfg, gh, api, time.Now)
-		go l.Run(context.Background())
+		go l.Run(ctx)
 		return l, nil
 	},
 }
@@ -76,7 +76,7 @@ func (l *Leaderboard) Handle(context.Context, automation.Event) error { return n
 
 // Run runs a cycle now and then on each interval, until ctx is done.
 func (l *Leaderboard) Run(ctx context.Context) {
-	slog.Default().Info("leaderboard started", "interval", time.Duration(l.cfg.Interval).String(),
+	automation.Logger(ctx).Info("leaderboard started", "interval", time.Duration(l.cfg.Interval).String(),
 		"routes", len(l.cfg.Routes))
 	t := time.NewTicker(time.Duration(l.cfg.Interval))
 	defer t.Stop()

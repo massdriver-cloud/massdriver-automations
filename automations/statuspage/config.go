@@ -134,20 +134,20 @@ var (
 	bannerLevels = map[string]int{"info": 0, "warning": 1, "error": 2}
 )
 
-// LoadConfig reads and checks the config file at path, and the template file it names.
-func LoadConfig(path string) (*Config, error) {
+// LoadConfig reads and checks the automation's section of the config file, and the template file it names.
+func LoadConfig(section automation.Config) (*Config, error) {
 	var c Config
-	if err := automation.LoadConfigFile(path, &c); err != nil {
+	if err := section.Decode(&c); err != nil {
 		return nil, err
 	}
 	if c.Site.Template != "" {
 		p := c.Site.Template
 		if !filepath.IsAbs(p) {
-			p = filepath.Join(filepath.Dir(path), p)
+			p = filepath.Join(filepath.Dir(section.Path), p)
 		}
 		t, err := os.ReadFile(p)
 		if err != nil {
-			return nil, &automation.ConfigError{Path: path, Err: fmt.Errorf("site.template: %w", err)}
+			return nil, &automation.ConfigError{Path: section.Path, Automation: section.Name, Err: fmt.Errorf("site.template: %w", err)}
 		}
 		c.template = string(t)
 	}

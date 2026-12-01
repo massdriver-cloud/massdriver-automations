@@ -49,9 +49,9 @@ var Definition = automation.Definition{
 	Name:        "sandbox-on-join",
 	Description: "Forks a sandbox environment for each person who joins a group, and removes it when they leave.",
 	Events:      []string{"group_membership.added", "group_membership.removed", "deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()

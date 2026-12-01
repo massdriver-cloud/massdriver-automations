@@ -41,7 +41,7 @@ func TracingConfigured() bool {
 // StartTracing exports traces over OTLP when TracingConfigured, and sets the global tracer provider and W3C trace
 // context propagation. Otherwise it changes nothing, so every span is a no-op. The exporter reads the standard
 // OTEL_* environment variables. Call shutdown before exit to flush spans that are not yet exported.
-func StartTracing(ctx context.Context, automationName, version string) (shutdown func(context.Context) error, err error) {
+func StartTracing(ctx context.Context, version string) (shutdown func(context.Context) error, err error) {
 	if !TracingConfigured() {
 		return func(context.Context) error { return nil }, nil
 	}
@@ -53,7 +53,6 @@ func StartTracing(ctx context.Context, automationName, version string) (shutdown
 		resource.WithAttributes(
 			semconv.ServiceName(DefaultServiceName),
 			semconv.ServiceVersion(version),
-			attribute.String("automation", automationName),
 		),
 		resource.WithFromEnv(),
 		resource.WithTelemetrySDK(),
@@ -86,21 +85,35 @@ func newExporter(ctx context.Context) (sdktrace.SpanExporter, error) {
 func tracer() trace.Tracer { return otel.Tracer(tracerName) }
 
 // withTracing starts a server span for each request except health checks. A webhook's span continues the trace in
-// the CloudEvent's traceparent attribute, then the traceparent header, and otherwise starts a trace.
-func withTracing(next http.Handler, mux *http.ServeMux) http.Handler {
+// the CloudEvent's traceparent attribute, then the traceparent header, and otherwise starts a trace. mux serves the
+// requests below prefix, with prefix removed.
+func withTracing(next http.Handler, mux *http.ServeMux, prefix string) http.Handler {
+	automationName := strings.TrimPrefix(prefix, "/")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == prefix+"/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		_, pattern := mux.Handler(r)
+		inner := r
+		if prefix != "" {
+			u := *r.URL
+			u.Path = strings.TrimPrefix(u.Path, prefix)
+			u.RawPath = ""
+			inner = r.Clone(r.Context())
+			inner.URL = &u
+		}
+		_, pattern := mux.Handler(inner)
 		route := pattern
 		if _, after, ok := strings.Cut(pattern, " "); ok {
 			route = after
 		}
 		name := r.Method
 		attrs := []attribute.KeyValue{semconv.HTTPRequestMethodKey.String(r.Method)}
+		if automationName != "" {
+			attrs = append(attrs, attribute.String("automation", automationName))
+		}
 		if route != "" {
+			route = prefix + route
 			name += " " + route
 			attrs = append(attrs, semconv.HTTPRoute(route))
 		}

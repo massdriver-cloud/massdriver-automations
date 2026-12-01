@@ -255,7 +255,7 @@ func TestRunRoute(t *testing.T) {
 	e := setup(t, base, fakeProposal{id: "d1", project: "api", env: "prod", component: "db", age: 30 * time.Hour})
 	h := automation.Handler(e.s, []byte("0123456789abcdef0123456789abcdef"))
 	post := func(token string) int {
-		req := httptest.NewRequest(http.MethodPost, "/stale-proposals/run", nil)
+		req := httptest.NewRequest(http.MethodPost, "/run", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -331,7 +331,7 @@ func TestBundleConfigWithNullsLoads(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "stale-proposals", &cfg); err != nil {
 		t.Fatal(err)
 	}
 }

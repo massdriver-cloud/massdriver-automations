@@ -5,7 +5,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}release-notes.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}release-notes.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/release-notes/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Posts to:** {{#params.config.slack.channel}}`#{{params.config.slack.channel}}`{{/params.config.slack.channel}}{{^params.config.slack.channel}}no Slack channel{{/params.config.slack.channel}}{{#params.config.teams.enabled}}, and Microsoft Teams{{/params.config.teams.enabled}}
 - **Development versions:** {{#params.config.include_development}}posted{{/params.config.include_development}}{{^params.config.include_development}}skipped{{/params.config.include_development}}
 

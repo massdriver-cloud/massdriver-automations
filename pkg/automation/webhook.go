@@ -9,25 +9,48 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // SignatureTolerance is how far a webhook timestamp may be from now. It limits replay of a captured request.
 const SignatureTolerance = 5 * time.Minute
 
-// SigningSecretFromEnv decodes MASSDRIVER_SIGNING_SECRET, the `whsec_` secret of the event destination.
-func SigningSecretFromEnv() ([]byte, error) {
-	return DecodeSigningSecret(os.Getenv("MASSDRIVER_SIGNING_SECRET"))
+// DefaultSigningSecretEnv is the environment variable that holds the signing secret of the automation name's event
+// destination when its config sets no signing_secret_env: MASSDRIVER_SIGNING_SECRET_ and the name in upper case,
+// with underscores for dashes, such as MASSDRIVER_SIGNING_SECRET_STASH_SYNC.
+func DefaultSigningSecretEnv(name string) string {
+	return "MASSDRIVER_SIGNING_SECRET_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
-// DecodeSigningSecret decodes a `whsec_` signing secret.
-func DecodeSigningSecret(s string) ([]byte, error) {
-	if s == "" {
-		return nil, fmt.Errorf("missing required env vars: [MASSDRIVER_SIGNING_SECRET]")
+// signingSecretEnvs are the variables that SigningSecretFromEnv read, besides the default names.
+var signingSecretEnvs sync.Map
+
+// IsSigningSecretEnv reports whether the environment variable name holds a signing secret: a default name, or one
+// that SigningSecretFromEnv read. Code that hands the environment to a config's commands leaves these out.
+func IsSigningSecretEnv(name string) bool {
+	if strings.HasPrefix(name, "MASSDRIVER_SIGNING_SECRET") {
+		return true
 	}
+	_, ok := signingSecretEnvs.Load(name)
+	return ok
+}
+
+// SigningSecretFromEnv decodes the `whsec_` secret in the environment variable env.
+func SigningSecretFromEnv(env string) ([]byte, error) {
+	signingSecretEnvs.Store(env, true)
+	s := os.Getenv(env)
+	if s == "" {
+		return nil, fmt.Errorf("missing required env vars: [%s]", env)
+	}
+	return DecodeSigningSecret(env, s)
+}
+
+// DecodeSigningSecret decodes a `whsec_` signing secret. env names where it came from, for the error.
+func DecodeSigningSecret(env, s string) ([]byte, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, "whsec_"))
-	if err != nil {
-		return nil, fmt.Errorf("MASSDRIVER_SIGNING_SECRET is not a whsec_ secret: %w", err)
+	if err != nil || s == "" {
+		return nil, fmt.Errorf("%s is not a whsec_ secret", env)
 	}
 	return b, nil
 }

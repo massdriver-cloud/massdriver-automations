@@ -5,10 +5,10 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/proposal-chatops/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Posts to:** {{#params.config.slack.channel}}`#{{params.config.slack.channel}}`{{/params.config.slack.channel}}{{^params.config.slack.channel}}no channel set{{/params.config.slack.channel}}{{#params.config.slack.channel_attribute}}, or the channel in the `{{params.config.slack.channel_attribute}}` attribute{{/params.config.slack.channel_attribute}}
 - **Who can approve:** {{#params.config.slack.allowed_users}}`{{.}}` {{/params.config.slack.allowed_users}}{{^params.config.slack.allowed_users}}anyone in the channel{{/params.config.slack.allowed_users}}
-- **Slack interactions:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/slack/interactions
+- **Slack interactions:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/proposal-chatops/slack/interactions
 
 ## Read the logs
 
@@ -30,7 +30,7 @@ Lines from the `files` stream come from the helper that writes the settings to d
 
 ## The buttons do nothing
 
-- In the Slack app, the interactivity request URL must be `https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/slack/interactions`.
+- In the Slack app, the interactivity request URL must be `https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/proposal-chatops/slack/interactions`.
 - The **Slack signing secret** must be the app's signing secret. Set it and deploy.
 - **The person who clicked sees an error:** usually the deployment is no longer `PROPOSED`. Only they see it.
 

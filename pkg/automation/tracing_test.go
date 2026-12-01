@@ -167,7 +167,7 @@ func TestLogsCarryTheTraceOfTheRequest(t *testing.T) {
 	h := newHandler(automationFunc(func(ctx context.Context, ev Event) error {
 		Logger(ctx).Info("deployment created")
 		return nil
-	}), testSecret, log)
+	}), testSecret, log, "")
 
 	h.ServeHTTP(httptest.NewRecorder(), signedRequest("evt-7", tracedEventBody))
 
@@ -189,7 +189,7 @@ func TestLogsHaveNoTraceWithoutTracing(t *testing.T) {
 	h := newHandler(automationFunc(func(ctx context.Context, ev Event) error {
 		Logger(ctx).Info("deployment created")
 		return nil
-	}), testSecret, log)
+	}), testSecret, log, "")
 
 	h.ServeHTTP(httptest.NewRecorder(), signedRequest("evt-7", tracedEventBody))
 
@@ -205,7 +205,7 @@ func TestStartTracingWithoutAnEndpointIsANoop(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	otel.SetTracerProvider(noop.NewTracerProvider())
 
-	shutdown, err := StartTracing(context.Background(), "router", "1.2.3")
+	shutdown, err := StartTracing(context.Background(), "1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestStartTracingWithoutAnEndpointIsANoop(t *testing.T) {
 func TestStartTracingRejectsAnUnknownProtocol(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")
-	if _, err := StartTracing(context.Background(), "router", "1.2.3"); err == nil {
+	if _, err := StartTracing(context.Background(), "1.2.3"); err == nil {
 		t.Fatal("want an error")
 	}
 }

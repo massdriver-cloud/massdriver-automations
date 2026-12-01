@@ -30,7 +30,7 @@ The same deployment always gives the same entries, so a repeated event writes th
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_LOG_RESULTS` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -38,7 +38,7 @@ The same deployment always gives the same entries, so a repeated event writes th
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments, and the rules
+The config is the `log-results` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments, and the rules
 below for OpenTofu, Terraform, Checkov, Helm, and Bicep. An unknown key, a pattern that does not compile, or a value
 that is not valid jq stops the automation at start.
 
@@ -239,7 +239,7 @@ count has its own pattern because what-if lists only the counts above zero.
 
 ## Test rules on a saved log
 
-`test log-results` reads a log file, or standard input, with the rules of a config file, and prints the entries the
+`test log-results` reads a log file, or standard input, with the rules in the `log-results` section of a config file, and prints the entries the
 automation would write. It calls no API and needs no credentials.
 
 Save the logs of a deployment with `mass deployment logs`, then read them:
@@ -266,7 +266,7 @@ helm-step         -                     -       -                 skipped: detec
 
 | Flag | Default | |
 |---|---|---|
-| `-config` | `CONFIG_FILE`, or `/etc/massdriver-automations/config.yaml` | The config file. |
+| `-config` | `CONFIG_FILE`, or `/etc/massdriver-automations/config.yaml` | The config file. The rules are in its `log-results` section. |
 | `-action` | `PROVISION` | The deployment action: `PROVISION`, `PLAN`, or `DECOMMISSION`. |
 | `-failed` | off | Read the log as the log of a failed deployment, so `$status` is `failed`. |
 | `-attr` | none | An attribute of the deployment for `match`, such as `-attr md-project=api`. Repeat it for more. |
@@ -300,7 +300,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name log-results \
-  --url https://log-results.example.com/hooks/massdriver \
+  --url https://automations.example.com/log-results/hooks/massdriver \
   --event-type deployment.completed \
   --event-type deployment.failed \
   --condition '.data.metadata.deployment_action == "PROVISION" or .data.metadata.deployment_action == "PLAN"'
@@ -308,7 +308,7 @@ mass event destination create \
 
 Keep the condition the same as `actions`. To read one environment only, add `--attribute md-environment=prod`.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_LOG_RESULTS`.
 
 ## Run
 
@@ -317,7 +317,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_LOG_RESULTS=whsec_... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run log-results
 ```
 

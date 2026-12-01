@@ -1,5 +1,5 @@
-// Package automation runs a Massdriver automation: an HTTP service that receives signed events from an
-// HTTP event destination and acts on them.
+// Package automation runs Massdriver automations: one HTTP service that receives signed events from an HTTP event
+// destination for each automation and acts on them.
 package automation
 
 import (
@@ -85,7 +85,8 @@ type Automation interface {
 }
 
 // Router is implemented by an automation that serves more routes, such as a web page or a callback from a
-// third-party service. Routes must not use HookPath or /healthz.
+// third-party service. Routes must not use HookPath or /healthz. The runner serves them under /<name>/, so a page
+// links to its own routes with relative URLs.
 type Router interface {
 	Routes(mux *http.ServeMux)
 }
@@ -96,19 +97,23 @@ type Definition struct {
 	Description string
 	// Events are the event types that the destination selects. Shown by `list`.
 	Events []string
-	New    func() (Automation, error)
+	// New starts the automation with its section of the config file. ctx carries a logger that names the
+	// automation, and is done when the runner shuts down: background work starts from it.
+	New func(ctx context.Context, cfg Config) (Automation, error)
 	// Test is optional. It runs the automation's config against local input, such as a saved file, without
 	// Massdriver, for `massdriver-automations test <name>`.
 	Test func(args []string, stdin io.Reader, stdout io.Writer) error
 }
 
-// Handler returns the HTTP handler for a. It is separate from Serve so tests can drive it.
+// Handler returns the HTTP handler for a alone, at the root. Serve mounts each automation under its name instead.
+// For tests.
 func Handler(a Automation, signingSecret []byte) http.Handler {
-	return newHandler(a, signingSecret, nil)
+	return newHandler(a, signingSecret, nil, "")
 }
 
-// newHandler logs with base, or with slog.Default() at request time when base is nil.
-func newHandler(a Automation, signingSecret []byte, base *slog.Logger) http.Handler {
+// newHandler logs with base, or with slog.Default() at request time when base is nil. prefix is the path that the
+// handler is mounted at, such as /drift, or "" for the root.
+func newHandler(a Automation, signingSecret []byte, base *slog.Logger, prefix string) http.Handler {
 	seen := newDedupe(time.Hour)
 
 	mux := http.NewServeMux()
@@ -167,7 +172,11 @@ func newHandler(a Automation, signingSecret []byte, base *slog.Logger) http.Hand
 	if router, ok := a.(Router); ok {
 		router.Routes(mux)
 	}
-	return withTracing(withAccessLog(withRecovery(mux), base), mux)
+	var h http.Handler = mux
+	if prefix != "" {
+		h = http.StripPrefix(prefix, mux)
+	}
+	return withTracing(withAccessLog(withRecovery(h), base, prefix), mux, prefix)
 }
 
 // Env returns the environment variable name, or fallback when it is unset or empty.

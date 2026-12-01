@@ -38,9 +38,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Scans each new bundle version with Trivy and Checkov and posts the findings to Slack.",
 	Events:      []string{"repo.published"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		cfg := DefaultConfig()
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -48,7 +48,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.Slack.Channel)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.Slack.Channel)
 		s := New(api, sl, cfg)
 		go s.Work()
 		return s, nil

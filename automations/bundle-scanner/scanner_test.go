@@ -370,7 +370,7 @@ func TestConfig(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	cfg := DefaultConfig()
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "bundle-scanner", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Slack.Channel == "" || cfg.ResultAttribute == "" {

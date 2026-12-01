@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 )
 
@@ -206,8 +208,8 @@ func TestGitHubTokenRequiredOnlyForGitHubStrategies(t *testing.T) {
 			if err := os.WriteFile(p, []byte(tc.body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("CONFIG_FILE", p)
-			_, err := Definition.New()
+			configFile := p
+			_, err := Definition.New(t.Context(), automationtest.Config(t, "params-to-git", configFile))
 			if tc.wantToken {
 				if err == nil || !strings.Contains(err.Error(), "GITHUB_TOKEN") {
 					t.Fatalf("err = %v, want missing GITHUB_TOKEN", err)

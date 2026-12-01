@@ -350,7 +350,7 @@ func TestRunRoute(t *testing.T) {
 	e.api.listed = []string{"api-sandbox-db"}
 
 	post := func(token, query string) int {
-		req := httptest.NewRequest(http.MethodPost, "/chaos-monkey/run"+query, nil)
+		req := httptest.NewRequest(http.MethodPost, "/run"+query, nil)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -404,7 +404,7 @@ func TestConfigRequiresMatch(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "chaos-monkey", &cfg); err != nil {
 		t.Fatal(err)
 	}
 }

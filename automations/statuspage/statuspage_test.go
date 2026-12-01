@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -228,7 +230,7 @@ func newHarnessWith(t *testing.T, config string, fake fakeAPI, stateDir, outputD
 	if err := os.WriteFile(path, []byte(config), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := LoadConfig(path)
+	cfg, err := LoadConfig(automationtest.Config(t, "statuspage", path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +565,7 @@ pages:
           - title: Database
             impact: down
 `), 0o644)
-	_, err := LoadConfig(path)
+	_, err := LoadConfig(automationtest.Config(t, "statuspage", path))
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -580,7 +582,7 @@ pages:
 }
 
 func TestExampleConfigLoads(t *testing.T) {
-	cfg, err := LoadConfig("config.example.yaml")
+	cfg, err := loadExample(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,11 +596,24 @@ func TestOutputDirFromConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte("output_dir: /srv/status\npages: [{title: Acme, environments: [{id: api-prod, title: Production}]}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := LoadConfig(path)
+	cfg, err := LoadConfig(automationtest.Config(t, "statuspage", path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.OutputDir != "/srv/status" {
 		t.Fatalf("output_dir = %q", cfg.OutputDir)
 	}
+}
+
+func loadExample(t *testing.T) (*Config, error) {
+	t.Helper()
+	f, err := automation.ReadConfigFile("config.example.yaml")
+	if err != nil {
+		return nil, err
+	}
+	section, err := f.Config("statuspage")
+	if err != nil {
+		return nil, err
+	}
+	return LoadConfig(section)
 }

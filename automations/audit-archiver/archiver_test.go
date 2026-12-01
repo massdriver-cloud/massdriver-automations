@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -247,13 +249,13 @@ func TestStartReadsTokensFromTheNamedEnvVars(t *testing.T) {
 	if err := os.WriteFile(path, []byte("splunk:\n  url: https://splunk.example.com:8088\n  token_env: HEC_TOKEN\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CONFIG_FILE", path)
+	configFile := path
 	t.Setenv("HEC_TOKEN", "")
-	if _, err := Definition.New(); err == nil || err.Error() != "missing required env vars: [HEC_TOKEN]" {
+	if _, err := Definition.New(t.Context(), automationtest.Config(t, "audit-archiver", configFile)); err == nil || err.Error() != "missing required env vars: [HEC_TOKEN]" {
 		t.Fatalf("err = %v", err)
 	}
 	t.Setenv("HEC_TOKEN", "hec-token")
-	a, err := Definition.New()
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "audit-archiver", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,8 +280,8 @@ func TestStartRefusesBadConfig(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("CONFIG_FILE", path)
-		_, err := Definition.New()
+		configFile := path
+		_, err := Definition.New(t.Context(), automationtest.Config(t, "audit-archiver", configFile))
 		var ce *automation.ConfigError
 		if !errors.As(err, &ce) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want a config error with %q", body, err, want)
@@ -289,7 +291,7 @@ func TestStartRefusesBadConfig(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var c Config
-	if err := automation.LoadConfigFile("config.example.yaml", &c); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "audit-archiver", &c); err != nil {
 		t.Fatal(err)
 	}
 	if c.S3 == nil || c.Splunk == nil || c.Datadog == nil {

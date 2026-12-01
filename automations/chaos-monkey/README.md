@@ -45,7 +45,7 @@ with `md-environment`, keeps it to the places you choose. Attribute keys must ma
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_CHAOS_MONKEY` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -56,7 +56,7 @@ with `md-environment`, keeps it to the places you choose. Attribute keys must ma
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
+The config is the `chaos-monkey` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
 stops the automation at start.
 
 | Key | Default | |
@@ -82,7 +82,7 @@ With `CHAOS_MONKEY_RUN_TOKEN` set:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $CHAOS_MONKEY_RUN_TOKEN" \
-  "https://chaos.example.com/chaos-monkey/run?strategy=gibberish"
+  "https://automations.example.com/chaos-monkey/run?strategy=gibberish"
 ```
 
 `strategy` is optional and forces one strategy for the run. An instance whose bundle has too few presets for
@@ -115,7 +115,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name chaos-monkey \
-  --url https://chaos.example.com/hooks/massdriver \
+  --url https://automations.example.com/chaos-monkey/hooks/massdriver \
   --event-type deployment.completed \
   --event-type deployment.failed \
   --event-type deployment.aborted \
@@ -126,7 +126,7 @@ mass event destination create \
 The condition drops every deployment the automation did not create. Without the event destination, the automation
 still runs; it only stops posting outcomes.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_CHAOS_MONKEY`.
 
 ## Run
 
@@ -135,7 +135,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_CHAOS_MONKEY=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run chaos-monkey
 ```

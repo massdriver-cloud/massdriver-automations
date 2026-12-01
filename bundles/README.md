@@ -31,15 +31,17 @@ One Massdriver bundle for each automation and platform:
 Every bundle:
 
 - runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run <automation>` at **Ingress >
-  Host**
-- creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the event types,
-  attributes, and condition that the automation uses, and gives the automation its signing secret
-- writes **Settings** as the automation's config file. The settings have the keys of the config file. A setting
-  left empty uses the automation's default.
+  Host**, which serves the automation under `/<automation>/`
+- creates a Massdriver event destination to `https://<host>/<automation>/hooks/massdriver` with only the event
+  types, attributes, and condition that the automation uses, and gives the automation its signing secret as
+  `MASSDRIVER_SIGNING_SECRET_<AUTOMATION>`
+- writes **Settings** as the automation's section of the config file. The settings have the keys of that section. A
+  setting left empty uses the automation's default.
 - calls the Massdriver API with the `massdriver-service-account` dependency, which needs
   `organization:manageEventDestinations` and the permissions in the automation's README
 
-massdriver-statuspage and massdriver-cost-explorer also produce a `website` resource with the URL to open.
+massdriver-statuspage and massdriver-cost-explorer also produce a `website` resource with the URL to open:
+`https://<host>/statuspage/` and `https://<host>/cost-explorer/`.
 
 Publish the resource types that a bundle uses before you publish the bundle. See
 [Deploy](../README.md#deploy) for the list: `massdriver-service-account` and `massdriver-kubernetes-cluster` are

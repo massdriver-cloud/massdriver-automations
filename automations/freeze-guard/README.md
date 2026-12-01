@@ -88,7 +88,7 @@ To stop one of these, abort it in Massdriver.
 
 ## Windows
 
-The windows are in the config file, YAML or JSON. `timezone` applies to every window that does not set its own. The default is `UTC`. `actions` and
+The windows are in the config file. `timezone` applies to every window that does not set its own. The default is `UTC`. `actions` and
 `exempt_groups` at the top apply to every window. A window's `actions` replace the top-level actions. A window's
 `exempt_groups` add to the top-level exempt groups.
 
@@ -132,13 +132,13 @@ A window has `weekly` or `from` and `to`, not both.
 
 ## Emergency lift
 
-When `FREEZE_ADMIN_TOKEN` is set, `POST /freeze/lift?window=<name>` lifts an active window. freeze-guard deletes
+When `FREEZE_ADMIN_TOKEN` is set, `POST /freeze-guard/lift?window=<name>` lifts an active window. freeze-guard deletes
 the window's policies and does not create them again until the window's next start. A fixed window stays lifted
 until it ends. The lift is saved in the state file.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $FREEZE_ADMIN_TOKEN" \
-  "https://freeze-guard.example.com/freeze/lift?window=weekend"
+  "https://automations.example.com/freeze-guard/lift?window=weekend"
 ```
 
 ```json
@@ -178,7 +178,7 @@ Freeze window "weekend" lifted until 2026-12-04 17:00 EST. Removed its deny poli
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_FREEZE_GUARD` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -186,11 +186,11 @@ Freeze window "weekend" lifted until 2026-12-04 17:00 EST. Removed its deny poli
 | `SLACK_BOT_TOKEN` | The bot token of the [Slack app](../../README.md#slack). Posts to the channels in the config. |
 | `SLACK_WEBHOOK_URL` | An incoming webhook, when there is no Slack app. Posts every message to its one channel. |
 | `STATE_DIR` | A directory that survives restarts. Without it, freeze-guard finds its policies by exact match at each start, and a restart loses lifts. |
-| `FREEZE_ADMIN_TOKEN` | Turns on `POST /freeze/lift`. |
+| `FREEZE_ADMIN_TOKEN` | Turns on `POST /freeze-guard/lift`. |
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `freeze-guard` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -223,7 +223,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name freeze-guard \
-  --url https://freeze-guard.example.com/hooks/massdriver \
+  --url https://automations.example.com/freeze-guard/hooks/massdriver \
   --event-type group.created \
   --event-type group.updated \
   --event-type group.deleted
@@ -231,7 +231,7 @@ mass event destination create \
 
 Group events have no attributes, so the destination has no `--attribute` filter and no condition.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_FREEZE_GUARD`.
 
 ## Run
 
@@ -242,7 +242,7 @@ docker run -p 8080:8080 \
   -e STATE_DIR=/var/lib/freeze-guard \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_FREEZE_GUARD=whsec_... \
   -e FREEZE_ADMIN_TOKEN=... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run freeze-guard

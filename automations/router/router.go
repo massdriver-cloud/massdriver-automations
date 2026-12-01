@@ -36,9 +36,9 @@ const (
 var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Runs HTTP requests, commands, and Massdriver API calls for the events that match configured routes.",
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		var md *massdriver.Client

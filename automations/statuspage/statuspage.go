@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -60,8 +61,8 @@ var Definition = automation.Definition{
 	Name:        "statuspage",
 	Description: "Serves a public status page from alarms, instances, deployments, and stash health and banners.",
 	Events:      events,
-	New: func() (automation.Automation, error) {
-		cfg, err := LoadConfig(automation.ConfigPath())
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
+		cfg, err := LoadConfig(section)
 		if err != nil {
 			return nil, err
 		}
@@ -73,16 +74,17 @@ var Definition = automation.Definition{
 		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		s.log = automation.Logger(ctx)
+		bctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		if err := s.Bootstrap(ctx); err != nil {
+		if err := s.Bootstrap(bctx); err != nil {
 			return nil, err
 		}
 		go func() {
 			// Time alone changes the page: flap suppression ends, maintenance windows open and close, days roll
 			// over, stash entries expire.
 			for range time.Tick(30 * time.Second) {
-				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 				s.refreshStash(ctx)
 				cancel()
 				s.render()
@@ -94,6 +96,8 @@ var Definition = automation.Definition{
 
 // StatusPage holds the current state of the configured environments and the rendered site.
 type StatusPage struct {
+	// log is for work that has no context of its own.
+	log       *slog.Logger
 	api       *massdriver.Client
 	cfg       *Config
 	tmpl      *template.Template
@@ -136,6 +140,7 @@ func New(api *massdriver.Client, cfg *Config, stateDir, outputDir string) (*Stat
 		envs[id] = true
 	}
 	return &StatusPage{
+		log:       slog.Default(),
 		api:       api,
 		cfg:       cfg,
 		tmpl:      tmpl,
@@ -452,14 +457,14 @@ func (s *StatusPage) render() {
 		s.updatedAt = now
 		if s.stateDir != "" {
 			if err := saveHistory(s.stateDir, s.hist); err != nil {
-				slog.Error("state save failed", "err", err)
+				s.log.Error("state save failed", "err", err)
 			}
 		}
 	}
 
 	files, err := s.build(pages, now)
 	if err != nil {
-		slog.Error("render failed", "err", err)
+		s.log.Error("render failed", "err", err)
 		return
 	}
 	if s.outputDir != "" {
@@ -468,7 +473,7 @@ func (s *StatusPage) render() {
 				continue
 			}
 			if err := writeAtomic(filepath.Join(s.outputDir, filepath.FromSlash(path)), f.Body); err != nil {
-				slog.Error("output write failed", "file", path, "err", err)
+				s.log.Error("output write failed", "file", path, "err", err)
 			}
 		}
 	}
@@ -496,8 +501,10 @@ func (s *StatusPage) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("cache-control", "no-cache")
 		_, _ = w.Write(f.Body)
 	case isDir:
-		// path names a page that this automation rendered, so the redirect stays on this site.
-		http.Redirect(w, r, "/"+path+"/", http.StatusMovedPermanently) //nolint:gosec
+		// path names a page that this automation rendered, so the redirect stays on this site. It is relative
+		// because the runner serves the site under /statuspage/.
+		w.Header().Set("location", pathpkg.Base(path)+"/")
+		w.WriteHeader(http.StatusMovedPermanently)
 	default:
 		http.NotFound(w, r)
 	}

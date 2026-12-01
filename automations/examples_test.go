@@ -2,6 +2,7 @@ package automations_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	auditarchiver "github.com/massdriver-cloud/massdriver-automations/automations/audit-archiver"
@@ -34,12 +35,24 @@ func TestTelehealthExamplesLoad(t *testing.T) {
 		"stash-sync-rollout":    &stashsync.Config{},
 		"stash-sync-steady":     &stashsync.Config{},
 	}
-	for name, cfg := range configs {
-		if err := automation.LoadConfigFile(filepath.Join(dir, name+".yaml"), cfg); err != nil {
-			t.Errorf("%s: %v", name, err)
+	for file, cfg := range configs {
+		name := file
+		if strings.HasPrefix(file, "stash-sync") {
+			name = "stash-sync"
+		}
+		if err := automation.LoadConfigFile(filepath.Join(dir, file+".yaml"), name, cfg); err != nil {
+			t.Errorf("%s: %v", file, err)
 		}
 	}
-	if _, err := statuspage.LoadConfig(filepath.Join(dir, "statuspage.yaml")); err != nil {
+	f, err := automation.ReadConfigFile(filepath.Join(dir, "statuspage.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, err := f.Config("statuspage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := statuspage.LoadConfig(section); err != nil {
 		t.Errorf("statuspage: %v", err)
 	}
 }

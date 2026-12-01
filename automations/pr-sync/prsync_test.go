@@ -462,7 +462,7 @@ func TestNullSettingsTakeDefaults(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "pr-sync", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Projects) != 2 || cfg.MaxPRs != 20 || time.Duration(*cfg.MergedWindow) != 24*time.Hour {

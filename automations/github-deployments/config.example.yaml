@@ -1,25 +1,27 @@
-# github-deployments config. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
-# Every key is optional. These are the defaults.
+# A config file that runs github-deployments. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
 
-massdriver:
-  # The Massdriver UI, for the log links of each deployment status.
-  app_url: https://app.massdriver.cloud
+github-deployments:
+  # Every key is optional. These are the defaults.
 
-github:
-  # For GitHub Enterprise Server: https://<host>/api/v3.
-  api_url: https://api.github.com
-  # The environment variable that holds the GitHub token. The token needs the Deployments: write and
-  # Metadata: read repository permissions (fine-grained), or the repo_deployment scope (classic).
-  token_env: GITHUB_TOKEN
-  # The instance attribute that names the repository, as owner/name.
-  repo_attribute: github_repo
-  # The instance attribute that names the ref. Without it, the deployment uses the repository's default branch.
-  ref_attribute: github_ref
-  # The GitHub environment of a deployment: environment (such as prod) or project-environment (such as api-prod).
-  environment_name: environment
+  massdriver:
+    # The Massdriver UI, for the log links of each deployment status.
+    app_url: https://app.massdriver.cloud
 
-results:
-  # The start of the stash keys of the results this automation writes. Default: md/v1. The server rejects an md/
-  # key until its widget catalog has it; a prefix outside md/, such as results/v1, shows each result as a labeled
-  # metadata row until then.
-  prefix: md/v1
+  github:
+    # For GitHub Enterprise Server: https://<host>/api/v3.
+    api_url: https://api.github.com
+    # The environment variable that holds the GitHub token. The token needs the Deployments: write and
+    # Metadata: read repository permissions (fine-grained), or the repo_deployment scope (classic).
+    token_env: GITHUB_TOKEN
+    # The instance attribute that names the repository, as owner/name.
+    repo_attribute: github_repo
+    # The instance attribute that names the ref. Without it, the deployment uses the repository's default branch.
+    ref_attribute: github_ref
+    # The GitHub environment of a deployment: environment (such as prod) or project-environment (such as api-prod).
+    environment_name: environment
+
+  results:
+    # The start of the stash keys of the results this automation writes. Default: md/v1. The server rejects an md/
+    # key until its widget catalog has it; a prefix outside md/, such as results/v1, shows each result as a labeled
+    # metadata row until then.
+    prefix: md/v1

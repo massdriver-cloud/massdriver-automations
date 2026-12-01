@@ -26,6 +26,6 @@ resource "massdriver_resource" "website" {
   field = "website"
   name  = "${local.name_prefix} cost dashboard"
   resource = jsonencode({
-    url = "https://${local.host}/"
+    url = "https://${local.host}/cost-explorer/"
   })
 }

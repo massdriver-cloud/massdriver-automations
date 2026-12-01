@@ -5,7 +5,7 @@ templating: mustache
 
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
-- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}github-deployments.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
+- **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}github-deployments.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/github-deployments/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
 - **Repository from attribute:** {{#params.config.github.repo_attribute}}`{{params.config.github.repo_attribute}}`{{/params.config.github.repo_attribute}}{{^params.config.github.repo_attribute}}`github_repo`{{/params.config.github.repo_attribute}}
 - **Ref from attribute:** {{#params.config.github.ref_attribute}}`{{params.config.github.ref_attribute}}`{{/params.config.github.ref_attribute}}{{^params.config.github.ref_attribute}}`github_ref`{{/params.config.github.ref_attribute}}, else the default branch
 - **GitHub environment:** {{#params.config.github.environment_name}}`{{params.config.github.environment_name}}`{{/params.config.github.environment_name}}{{^params.config.github.environment_name}}`environment`{{/params.config.github.environment_name}}

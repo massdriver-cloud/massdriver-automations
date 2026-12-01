@@ -2,7 +2,7 @@
 
 Runs [chaos-monkey](../../automations/chaos-monkey) on Amazon ECS with Fargate. Picks matching instances at random on a schedule and sends them deployments of presets, merged presets, mutated params, and gibberish, then posts how each one went. Set the `CHAOS_MONKEY_RUN_TOKEN` secret to start runs with `POST https://<host>/chaos-monkey/run`.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run chaos-monkey`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run chaos-monkey`, serves it under `/chaos-monkey/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/chaos-monkey/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Kubernetes is [massdriver-chaos-monkey](../massdriver-chaos-monkey). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 

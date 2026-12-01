@@ -2,7 +2,7 @@
 
 Runs [cost-explorer](../../automations/cost-explorer) on Amazon ECS with Fargate. Serves a dashboard of the cloud costs of every instance. Group and filter by any instance attribute, and see the daily trend. Set the `COST_EXPLORER_PASSWORD` secret, or make it public.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run cost-explorer`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run cost-explorer`, serves it under `/cost-explorer/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/cost-explorer/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Kubernetes is [massdriver-cost-explorer](../massdriver-cost-explorer). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 

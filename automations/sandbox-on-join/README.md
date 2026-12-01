@@ -33,7 +33,7 @@ Service accounts that join a group are ignored.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_SANDBOX_ON_JOIN` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -41,7 +41,7 @@ Service accounts that join a group are ignored.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `sandbox-on-join` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -74,7 +74,7 @@ organization with no custom attributes accepts any key and value.
 ```bash
 mass event destination create \
   --name sandbox-on-join \
-  --url https://sandbox.example.com/hooks/massdriver \
+  --url https://automations.example.com/sandbox-on-join/hooks/massdriver \
   --event-type group_membership.added \
   --event-type group_membership.removed \
   --event-type deployment.completed \
@@ -85,7 +85,7 @@ List each configured group in the condition, for example
 `(.data.entity.group_name | IN("Developers", "Contractors"))`, or `.data.entity.group_id` for a group named by ID. Do not set `--attribute`: group membership events
 have no attributes, so an attribute filter drops them.
 
-Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET_SANDBOX_ON_JOIN`.
 
 ## Run
 
@@ -94,7 +94,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_SANDBOX_ON_JOIN=whsec_... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run sandbox-on-join
 ```
 

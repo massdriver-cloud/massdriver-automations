@@ -13,14 +13,14 @@ example `Rejected by Sam Lee in Massdriver`, and the buttons go away.
 ## Slack app
 
 Use the [Slack app](../../README.md#slack) of the repository. Set its interactivity request URL to
-`https://<host>/slack/interactions`. proposal-chatops needs the bot token: a webhook cannot update a message or
+`https://<host>/proposal-chatops/slack/interactions`. proposal-chatops needs the bot token: a webhook cannot update a message or
 receive a click.
 
 ## Configuration
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_PROPOSAL_CHATOPS` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -30,7 +30,7 @@ receive a click.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `proposal-chatops` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -51,7 +51,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name proposal-chatops \
-  --url https://chatops.example.com/hooks/massdriver \
+  --url https://automations.example.com/proposal-chatops/hooks/massdriver \
   --event-type deployment.proposed \
   --event-type deployment.approved \
   --event-type deployment.rejected
@@ -60,7 +60,7 @@ mass event destination create \
 The automation acts on every event of these types, so the destination needs no condition. To post proposals of
 one environment only, add `--attribute md-environment=prod`.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_PROPOSAL_CHATOPS`.
 
 ## Run
 
@@ -69,13 +69,13 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_PROPOSAL_CHATOPS=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   -e SLACK_SIGNING_SECRET=... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run proposal-chatops
 ```
 
-Massdriver and Slack must both reach the service: `/hooks/massdriver` and `/slack/interactions`.
+Massdriver and Slack must both reach the service: `/proposal-chatops/hooks/massdriver` and `/proposal-chatops/slack/interactions`.
 
 ## Limits
 

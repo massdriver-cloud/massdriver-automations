@@ -41,9 +41,9 @@ var Definition = automation.Definition{
 	Name:        "proposal-chatops",
 	Description: "Posts proposed deployments to Slack with Approve and Reject buttons.",
 	Events:      []string{"deployment.proposed", "deployment.approved", "deployment.rejected"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()

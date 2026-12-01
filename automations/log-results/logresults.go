@@ -28,9 +28,9 @@ var Definition = automation.Definition{
 	Name:        "log-results",
 	Description: "Reads each finished deployment's logs with configured rules, and writes the results to the deployment's stash.",
 	Events:      []string{"deployment.completed", "deployment.failed"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()

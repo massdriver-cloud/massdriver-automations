@@ -22,19 +22,40 @@ const (
 	shutdownTimeout = 20 * time.Second
 )
 
-// Serve verifies and dedupes events for a and serves them on addr. When ctx is done, it stops accepting
-// connections and waits for in-flight requests to finish before it returns.
-func Serve(ctx context.Context, addr string, a Automation) error {
-	secret, err := SigningSecretFromEnv()
-	if err != nil {
-		return err
+// Mount is an automation that Serve runs under /<Name>/.
+type Mount struct {
+	Name          string
+	Automation    Automation
+	SigningSecret []byte
+	// Log is the logger of the automation's requests. nil is slog.Default() with the automation's name.
+	Log *slog.Logger
+}
+
+// Mux returns the handler that Serve serves: GET /healthz for the process, and each automation under /<name>/,
+// with its events at /<name>/hooks/massdriver.
+func Mux(mounts ...Mount) http.Handler {
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, m := range mounts {
+		log := m.Log
+		if log == nil {
+			log = slog.Default().With("automation", m.Name)
+		}
+		prefix := "/" + m.Name
+		root.Handle(prefix+"/", newHandler(m.Automation, m.SigningSecret, log, prefix))
 	}
+	return root
+}
+
+// Serve verifies and dedupes events for each automation and serves them on addr. When ctx is done, it stops
+// accepting connections and waits for in-flight requests to finish before it returns.
+func Serve(ctx context.Context, addr string, mounts ...Mount) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	log := slog.Default()
-	return serve(ctx, ln, newServer(Handler(a, secret), log), log, shutdownTimeout)
+	return serve(ctx, ln, newServer(Mux(mounts...), log), log, shutdownTimeout)
 }
 
 func newServer(h http.Handler, log *slog.Logger) *http.Server {
@@ -81,7 +102,7 @@ type requestInfo struct {
 
 // withAccessLog logs one line per request. It never logs bodies, headers, or the query string: they carry
 // signatures, tokens, and Slack payloads.
-func withAccessLog(next http.Handler, base *slog.Logger) http.Handler {
+func withAccessLog(next http.Handler, base *slog.Logger, prefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		log := base
@@ -94,7 +115,7 @@ func withAccessLog(next http.Handler, base *slog.Logger) http.Handler {
 		next.ServeHTTP(rec, r.WithContext(ctx))
 
 		level := slog.LevelInfo
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == prefix+"/healthz" {
 			level = slog.LevelDebug
 		}
 		attrs := []slog.Attr{

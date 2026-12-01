@@ -52,9 +52,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Moves each new bundle version through stages of instances, with a soak time and alarm check between stages.",
 	Events:      []string{"repo.published", "deployment.completed", "deployment.failed", "deployment.aborted", "deployment.rejected"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -62,7 +62,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.channels()...)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.channels()...)
 		t, err := New(api, sl, &cfg, Options{
 			RunToken: os.Getenv("UPGRADE_TRAIN_TOKEN"),
 			StateDir: os.Getenv("STATE_DIR"),
@@ -70,9 +70,10 @@ var Definition = automation.Definition{
 		if err != nil {
 			return nil, err
 		}
+		t.log = automation.Logger(ctx)
 		go func() {
 			for range time.Tick(tickEvery) {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 				t.Tick(ctx)
 				cancel()
 			}
@@ -96,6 +97,8 @@ type Trains struct {
 	opts    Options
 	now     func() time.Time
 	run     func(func())
+	// log is for work that has no context of its own.
+	log *slog.Logger
 
 	// mu serializes every change to the runs, including the API calls that decide it.
 	mu sync.Mutex
@@ -110,7 +113,7 @@ func New(api *massdriver.Client, sl *slack.Client, cfg *Config, opts Options) (*
 	}
 	return &Trains{
 		api: api, results: massdriver.NewResults(api, cfg.Results), slack: sl, cfg: cfg, opts: opts,
-		now: time.Now, run: func(f func()) { go f() }, st: st,
+		now: time.Now, run: func(f func()) { go f() }, st: st, log: slog.Default(),
 	}, nil
 }
 
@@ -627,7 +630,7 @@ func (t *Trains) Routes(mux *http.ServeMux) {
 		_ = json.NewEncoder(w).Encode(body)
 	}
 
-	mux.HandleFunc("POST /upgrade-train/run", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
 		tr, repo, ok := auth(w, r)
 		if !ok {
 			return
@@ -657,7 +660,7 @@ func (t *Trains) Routes(mux *http.ServeMux) {
 		reply(w, http.StatusAccepted, map[string]any{"train": tr.Name, "bundle": repo, "version": v})
 	})
 
-	mux.HandleFunc("POST /upgrade-train/halt", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /halt", func(w http.ResponseWriter, r *http.Request) {
 		tr, repo, ok := auth(w, r)
 		if !ok {
 			return
@@ -702,6 +705,6 @@ func (t *Trains) notify(ctx context.Context, tr *Train, text string) {
 
 func (t *Trains) saveLocked() {
 	if err := saveState(t.opts.StateDir, t.st); err != nil {
-		slog.Error("state save failed", "err", err)
+		t.log.Error("state save failed", "err", err)
 	}
 }

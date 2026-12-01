@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -387,8 +389,8 @@ func TestStartRefusesBadConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("CONFIG_FILE", tc.file)
-			_, err := Definition.New()
+			configFile := tc.file
+			_, err := Definition.New(t.Context(), automationtest.Config(t, "autodeploy-downstream", configFile))
 			var ce *automation.ConfigError
 			if !errors.As(err, &ce) || !strings.Contains(err.Error(), tc.file+": ") || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want a config error for %s that contains %q", err, tc.file, tc.want)
@@ -400,8 +402,8 @@ func TestStartRefusesBadConfig(t *testing.T) {
 func TestNoConfigFileDeploysTheAutodeployAttribute(t *testing.T) {
 	t.Setenv("MASSDRIVER_ORGANIZATION_ID", "acme")
 	t.Setenv("MASSDRIVER_API_KEY", "md_test")
-	t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
-	a, err := Definition.New()
+	configFile := filepath.Join(t.TempDir(), "missing.yaml")
+	a, err := Definition.New(t.Context(), automationtest.Config(t, "autodeploy-downstream", configFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +415,7 @@ func TestNoConfigFileDeploysTheAutodeployAttribute(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "autodeploy-downstream", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Rules) != 2 || cfg.Rules[1].Action != ActionPropose {

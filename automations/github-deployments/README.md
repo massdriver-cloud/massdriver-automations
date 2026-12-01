@@ -32,7 +32,7 @@ For each Massdriver deployment, the automation creates one GitHub deployment and
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_GITHUB_DEPLOYMENTS` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `CONFIG_FILE` | The config file. Default: `/etc/massdriver-automations/config.yaml`. |
 | `GITHUB_TOKEN` | Required, or the variable that `github.token_env` names. A GitHub token with the `Deployments: write` and `Metadata: read` repository permissions (fine-grained), or the `repo_deployment` scope (classic). |
 | `MASSDRIVER_API_KEY` | An `md_` access token of a service account. Turns on the [source result](#results-in-the-stash). |
@@ -41,7 +41,7 @@ For each Massdriver deployment, the automation creates one GitHub deployment and
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `github-deployments` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -75,7 +75,7 @@ The service account needs `stash:write` on the instances. Without `MASSDRIVER_AP
 ```bash
 mass event destination create \
   --name github-deployments \
-  --url https://automations.example.com/hooks/massdriver \
+  --url https://automations.example.com/github-deployments/hooks/massdriver \
   --event-type deployment.started \
   --event-type deployment.completed \
   --event-type deployment.failed \
@@ -85,14 +85,14 @@ mass event destination create \
 
 If you change `github.repo_attribute`, change `github_repo` in the condition too.
 
-Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET_GITHUB_DEPLOYMENTS`.
 
 ## Run
 
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_GITHUB_DEPLOYMENTS=whsec_... \
   -e GITHUB_TOKEN=github_pat_... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run github-deployments
 ```

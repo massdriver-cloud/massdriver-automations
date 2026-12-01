@@ -401,7 +401,7 @@ func lift(t *testing.T, g *Guard, token, window string) *httptest.ResponseRecord
 	t.Helper()
 	mux := http.NewServeMux()
 	g.Routes(mux)
-	req := httptest.NewRequest(http.MethodPost, "/freeze/lift?window="+window, nil)
+	req := httptest.NewRequest(http.MethodPost, "/lift?window="+window, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -569,7 +569,7 @@ func TestRemovedWindowPoliciesAreDeleted(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "freeze-guard", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.windows) != 2 || cfg.windows[1].Slack.Channel != "#release" || cfg.windows[0].Slack.Channel != "#changes" {
@@ -578,9 +578,8 @@ func TestExampleConfigLoads(t *testing.T) {
 }
 
 func TestNoConfigFileIsValid(t *testing.T) {
-	t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
 	var cfg Config
-	if err := automation.LoadConfig(&cfg); err != nil || len(cfg.windows) != 0 {
+	if err := (automation.Config{Name: "freeze-guard"}).Decode(&cfg); err != nil || len(cfg.windows) != 0 {
 		t.Fatalf("windows = %v, err = %v", cfg.windows, err)
 	}
 }

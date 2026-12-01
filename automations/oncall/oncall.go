@@ -28,9 +28,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Writes who is on call now, from PagerDuty or incident.io, to environment on-call cards.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -53,7 +53,7 @@ var Definition = automation.Definition{
 			iio = &IncidentIO{URL: cfg.IncidentIO.APIURL, Token: v[cfg.IncidentIO.TokenEnv], HTTP: automation.HTTPClient(0)}
 		}
 		o := New(&cfg, pd, iio, api, time.Now)
-		go o.Run(context.Background())
+		go o.Run(ctx)
 		return o, nil
 	},
 }
@@ -78,7 +78,7 @@ func (o *OnCall) Handle(context.Context, automation.Event) error { return nil }
 
 // Run runs a cycle now and then on each interval, until ctx is done.
 func (o *OnCall) Run(ctx context.Context) {
-	slog.Default().Info("oncall started", "interval", time.Duration(o.cfg.Interval).String(),
+	automation.Logger(ctx).Info("oncall started", "interval", time.Duration(o.cfg.Interval).String(),
 		"routes", len(o.cfg.Routes))
 	t := time.NewTicker(time.Duration(o.cfg.Interval))
 	defer t.Stop()

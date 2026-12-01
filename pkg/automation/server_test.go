@@ -106,7 +106,7 @@ func TestAccessLogIsJSONWithStandardKeys(t *testing.T) {
 	h := newHandler(automationFunc(func(ctx context.Context, ev Event) error {
 		Logger(ctx).Info("deployment created", "deployment_id", "dep-9")
 		return nil
-	}), testSecret, log)
+	}), testSecret, log, "")
 
 	req := signedRequest("evt-1", eventBody)
 	rec := httptest.NewRecorder()
@@ -155,14 +155,14 @@ func TestAccessLogIsJSONWithStandardKeys(t *testing.T) {
 
 func TestHealthzLogsOnlyAtDebug(t *testing.T) {
 	log, buf := newTestLogger(t, "info")
-	newHandler(automationFunc(nil), testSecret, log).
+	newHandler(automationFunc(nil), testSecret, log, "").
 		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if s := buf.String(); s != "" {
 		t.Fatalf("info level logged healthz: %s", s)
 	}
 
 	log, buf = newTestLogger(t, "debug")
-	newHandler(automationFunc(nil), testSecret, log).
+	newHandler(automationFunc(nil), testSecret, log, "").
 		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	line := findMsg(t, buf.lines(t), "request")
 	if line["level"] != "DEBUG" || line["path"] != "/healthz" || line["status"] != float64(204) {
@@ -212,7 +212,7 @@ func TestBadSignatureLogsWarnWithReason(t *testing.T) {
 	h := newHandler(automationFunc(func(context.Context, Event) error {
 		t.Fatal("handler ran for a bad signature")
 		return nil
-	}), testSecret, log)
+	}), testSecret, log, "")
 
 	req := signedRequest("evt-1", eventBody)
 	req.Header.Set("webhook-signature", "v1,"+Sign([]byte("other"), "evt-1", req.Header.Get("webhook-timestamp"), []byte(eventBody)))
@@ -233,7 +233,7 @@ func TestBadSignatureLogsWarnWithReason(t *testing.T) {
 func TestDuplicateEventLogsAtDebug(t *testing.T) {
 	log, buf := newTestLogger(t, "debug")
 	calls := 0
-	h := newHandler(automationFunc(func(context.Context, Event) error { calls++; return nil }), testSecret, log)
+	h := newHandler(automationFunc(func(context.Context, Event) error { calls++; return nil }), testSecret, log, "")
 	for range 2 {
 		h.ServeHTTP(httptest.NewRecorder(), signedRequest("evt-1", eventBody))
 	}
@@ -248,7 +248,7 @@ func TestDuplicateEventLogsAtDebug(t *testing.T) {
 
 func TestHandlerErrorLogsError(t *testing.T) {
 	log, buf := newTestLogger(t, "info")
-	h := newHandler(automationFunc(func(context.Context, Event) error { return errors.New("api unavailable") }), testSecret, log)
+	h := newHandler(automationFunc(func(context.Context, Event) error { return errors.New("api unavailable") }), testSecret, log, "")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, signedRequest("evt-1", eventBody))
 	if rec.Code != http.StatusInternalServerError {
@@ -266,7 +266,7 @@ func TestHandlerErrorLogsError(t *testing.T) {
 
 func TestPanicRespondsWith500AndLogs(t *testing.T) {
 	log, buf := newTestLogger(t, "info")
-	h := newHandler(automationFunc(func(context.Context, Event) error { panic("nil map write") }), testSecret, log)
+	h := newHandler(automationFunc(func(context.Context, Event) error { panic("nil map write") }), testSecret, log, "")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, signedRequest("evt-1", eventBody))
 	if rec.Code != http.StatusInternalServerError {
@@ -293,7 +293,7 @@ func TestShutdownDrainsInFlightRequest(t *testing.T) {
 		close(entered)
 		<-release
 		return nil
-	}), testSecret, log)
+	}), testSecret, log, "")
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

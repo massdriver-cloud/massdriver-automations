@@ -29,7 +29,7 @@ A newer version of the bundle replaces a run that is under way. Each bundle of a
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_UPGRADE_TRAIN` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -41,7 +41,7 @@ A newer version of the bundle replaces a run that is under way. Each bundle of a
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
+The config is the `upgrade-train` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
 stops the automation at start.
 
 | Key | Default | |
@@ -65,11 +65,11 @@ With `UPGRADE_TRAIN_TOKEN` set:
 ```bash
 # Start the latest version of the train's bundle, or resume a stopped run of it.
 curl -X POST -H "Authorization: Bearer $UPGRADE_TRAIN_TOKEN" \
-  "https://train.example.com/upgrade-train/run?train=databases&bundle=aws-rds-mysql&version=1.3.0"
+  "https://automations.example.com/upgrade-train/run?train=databases&bundle=aws-rds-mysql&version=1.3.0"
 
 # Stop every run of the train, or of one bundle with &bundle=.
 curl -X POST -H "Authorization: Bearer $UPGRADE_TRAIN_TOKEN" \
-  "https://train.example.com/upgrade-train/halt?train=databases"
+  "https://automations.example.com/upgrade-train/halt?train=databases"
 ```
 
 `bundle` is required when the train has more than one bundle. Without `version`, the run uses the newest version
@@ -101,7 +101,7 @@ Requires [mass](https://docs.massdriver.cloud/reference/cli/overview) 2.6.0 or l
 ```bash
 mass event destination create \
   --name upgrade-train \
-  --url https://train.example.com/hooks/massdriver \
+  --url https://automations.example.com/upgrade-train/hooks/massdriver \
   --event-type repo.published \
   --event-type deployment.completed \
   --event-type deployment.failed \
@@ -112,7 +112,7 @@ mass event destination create \
 
 The condition drops every deployment that the train did not create.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_UPGRADE_TRAIN`.
 
 ## Run
 
@@ -123,7 +123,7 @@ docker run -p 8080:8080 \
   -e STATE_DIR=/var/lib/upgrade-train \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_UPGRADE_TRAIN=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run upgrade-train
 ```

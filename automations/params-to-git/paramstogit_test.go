@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
+
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
@@ -857,8 +859,8 @@ func TestStartRefusesBadConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("CONFIG_FILE", tc.file)
-			_, err := Definition.New()
+			configFile := tc.file
+			_, err := Definition.New(t.Context(), automationtest.Config(t, "params-to-git", configFile))
 			var ce *automation.ConfigError
 			if !errors.As(err, &ce) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want a config error that contains %q", err, tc.want)
@@ -882,7 +884,7 @@ func TestSkippedDefaultsNeedNoRepo(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	cfg := DefaultConfig()
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "params-to-git", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.routes) != 5 || cfg.routes[0].strategy != StrategyPullRequest || cfg.routes[1].root != "deploy/massdriver" {

@@ -44,7 +44,7 @@ params:
           type: string
           title: Host
           description: Where the automation is served, such as `release-notes.automations.acme.com`. Point it at the ingress
-            controller. Massdriver sends events to `https://<host>/hooks/massdriver`.
+            controller. Massdriver sends events to `https://<host>/release-notes/hooks/massdriver`.
           pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
           message:
             pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.

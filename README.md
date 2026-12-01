@@ -27,13 +27,14 @@ Massdriver sends an event for every change in your organization: deployments, in
 groups, and more. An [event destination](https://docs.massdriver.cloud/platform-operations/event-destinations)
 posts those events to an HTTP endpoint, signed with [Standard Webhooks](https://www.standardwebhooks.com).
 
-This repository is a set of small services that receive those events and act on them. They ship as one image,
-one automation per container, and two Massdriver bundles run any set of them on Kubernetes or Amazon ECS.
+This repository is a set of automations that receive those events and act on them. They ship as one image. One
+process runs any set of them from one config file, each under its own path, and two Massdriver bundles run each one
+on Kubernetes or Amazon ECS.
 
 ```mermaid
 flowchart LR
     MD["Massdriver"] -- "signed CloudEvent" --> DEST["Event destination"]
-    DEST -- "POST /hooks/massdriver" --> AUTO["Automation"]
+    DEST -- "POST /<name>/hooks/massdriver" --> AUTO["Automation"]
     AUTO -- "GraphQL API" --> MD
     AUTO --> SLACK["Slack / Teams"]
     AUTO --> GH["GitHub"]
@@ -136,19 +137,34 @@ For a full set of configs for one company, see the [telehealth example](examples
 
 ## Quick start
 
+One config file holds the config of every automation to run, under its name:
+
+```yaml
+# config.yaml
+autodeploy-downstream:
+  rules:
+    - name: dev
+      downstream: {autodeploy: "true"}
+rollback-on-failure:
+  slack:
+    channel: "#deploys"
+```
+
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run autodeploy-downstream
+  -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE=whsec_... \
+  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
 ```
 
-`AUTOMATION=<name>` works in place of `run <name>`, and `list` prints every automation.
+`run` starts every automation in the config file. `run autodeploy-downstream` starts only the ones it names, and
+`list` prints every automation.
 
-Environment variables hold credentials and deployment wiring only. Everything else is in one YAML config file for
-each automation, and each automation has a commented `config.example.yaml`. To try an automation from your
+Environment variables hold credentials and deployment wiring only. Everything else is in the config file, and each
+automation has a commented `config.example.yaml` that is a config file for it alone. To try an automation from your
 computer, see [Run locally](#run-locally).
 
 Images are multi-arch (`linux/amd64`, `linux/arm64`), run as non-root on distroless, and carry an SBOM and a signed
@@ -205,41 +221,67 @@ mass bundle publish
 
 | Variable | Default | |
 |---|---|---|
-| `MASSDRIVER_SIGNING_SECRET` | | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_<NAME>` | | Required for each automation that runs. The `whsec_` signing secret of its event destination. `<NAME>` is the automation's name in upper case with underscores, such as `MASSDRIVER_SIGNING_SECRET_STASH_SYNC`. Its `signing_secret_env` setting names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | | Your organization's identifier. Required by automations that call the API. |
 | `MASSDRIVER_API_KEY` | | An `md_` access token of a service account. Required by automations that call the API. |
 | `MASSDRIVER_URL` | `https://api.massdriver.cloud` | The URL of your Massdriver installation. |
-| `CONFIG_FILE` | `/etc/massdriver-automations/config.yaml` | The config file of the automation. |
+| `CONFIG_FILE` | `/etc/massdriver-automations/config.yaml` | The config file. |
 | `PORT` | `8080` | |
 | `LOG_FORMAT` | `auto` | `auto`, `json`, or `text`. `auto` writes colored text when stderr is a terminal and JSON otherwise, such as in a container or a pipe. `text` always writes colored text. Set `NO_COLOR` to any value to turn off the colors (see [no-color.org](https://no-color.org)). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
 
-Every automation receives events on `POST /hooks/massdriver` and answers health checks on `GET /healthz`.
+`MASSDRIVER_API_KEY`, `MASSDRIVER_ORGANIZATION_ID`, `MASSDRIVER_URL`, and the Slack variables are shared by every
+automation in the process.
+
+### Routes
+
+One server on `PORT` serves every automation under its name. Each automation receives events on
+`POST /<name>/hooks/massdriver`, such as `/statuspage/hooks/massdriver`, and serves its other routes under
+`/<name>/`, such as the status page at `/statuspage/` and `POST /drift/run`. `GET /healthz` answers `204` for the
+process once every automation has started.
 
 ### Config file
 
-The config file is YAML. The automation reads it once, at start. A key that the automation does not know, a value
-of the wrong type, or a value that does not validate stops the automation with one `invalid config` log record,
-which names the file, the line or the key, and the problem, never the value. An automation whose config needs no
-setting starts without the file.
+The config file is YAML. Each top-level key is the name of an automation, and its value is that automation's
+config. The process reads the file once, at start. A top-level key that is not an automation, a key that the
+automation does not know, a value of the wrong type, or a value that does not validate stops the process with one
+`invalid config` log record, which names the file, the automation, the line or the key, and the problem, never the
+value. An automation whose config needs no setting runs with an empty section, such as `rollback-on-failure:`.
+
+Besides its own settings, each automation's section takes `signing_secret_env`, the environment variable that holds
+the signing secret of its event destination:
+
+```yaml
+stash-sync:
+  signing_secret_env: STASH_SYNC_WHSEC   # default: MASSDRIVER_SIGNING_SECRET_STASH_SYNC
+  interval: 1m
+```
+
+### Failures
+
+An automation that fails to start, from its config or a missing variable, stops the process with a `start failed`
+or `invalid config` record that names it; the others do not start either. After start, an automation's errors are
+its own: a failed event answers `500` to its destination only, a panic in a request answers `500` and is logged, and
+the loops of interval-based automations log a failed cycle and try again on the next one. A panic outside a request
+stops the process, and the platform restarts it with every automation.
 
 A setting that needs a credential names the environment variable that holds it, such as `token_env:
 GITHUB_TOKEN`. A config file never holds a credential.
 
 ### Logs
 
-Each log record is one line on stderr. Every record has `time`, `level`, `msg`, `automation`, and `version`. Records
-about an event also have `event_id` and `event_type`. Each request writes one `request` record; health checks
+Each log record is one line on stderr. Every record has `time`, `level`, `msg`, and `version`, and every record of
+an automation's work has `automation`. Records about an event also have `event_id` and `event_type`. Each request writes one `request` record; health checks
 write theirs at `debug`.
 
 ```json
-{"time":"2026-11-25T22:05:42.539271Z","level":"INFO","msg":"request","automation":"router","version":"v1.4.0","method":"POST","path":"/hooks/massdriver","status":204,"duration_ms":10.42,"bytes":0,"event_id":"evt-local-1","event_type":"deployment.completed"}
+{"time":"2026-11-25T22:05:42.539271Z","level":"INFO","msg":"request","version":"v1.4.0","automation":"router","method":"POST","path":"/router/hooks/massdriver","status":204,"duration_ms":10.42,"bytes":0,"event_id":"evt-local-1","event_type":"deployment.completed"}
 ```
 
 The same record as text. In color, the level and the `status` value are green, and the time and the keys are dim:
 
 ```text
-22:05:42.539 INF request automation=router version=v1.4.0 method=POST path=/hooks/massdriver status=204 duration_ms=10.42 bytes=0 event_id=evt-local-1 event_type=deployment.completed
+22:05:42.539 INF request version=v1.4.0 automation=router method=POST path=/router/hooks/massdriver status=204 duration_ms=10.42 bytes=0 event_id=evt-local-1 event_type=deployment.completed
 ```
 
 ### Tracing
@@ -258,12 +300,12 @@ Every automation can send [OpenTelemetry](https://opentelemetry.io) traces to an
 
 The other standard `OTEL_*` variables of the OTLP exporter, the batch span processor, and the sampler also apply.
 `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turns tracing off. Each span has the resource attributes
-`service.name`, `service.version`, and `automation`.
+`service.name` and `service.version`.
 
 The traces have these spans:
 
-- One server span for each request, such as `POST /hooks/massdriver` or `GET /`, with `http.request.method`,
-  `http.route`, and `http.response.status_code`. `/healthz` has none. The span of an event also has
+- One server span for each request, such as `POST /router/hooks/massdriver` or `GET /statuspage/`, with
+  `automation`, `http.request.method`, `http.route`, and `http.response.status_code`. `/healthz` has none. The span of an event also has
   `cloudevents.event_id`, `cloudevents.event_type`, and `cloudevents.event_subject`. A handler error marks the span
   as failed.
 - One client span for each outgoing HTTP request: to the Massdriver API, Slack, GitHub, Splunk, Datadog, Teams, and
@@ -288,7 +330,7 @@ Create one Slack app for all of the automations:
 2. Under **OAuth & Permissions**, add the bot scopes `chat:write` and `chat:write.public`. Without
    `chat:write.public`, invite the app to each channel that it posts to.
 3. For proposal-chatops, under **Interactivity & Shortcuts**, turn on interactivity and set the request URL to
-   `https://<proposal-chatops host>/slack/interactions`.
+   `https://<host>/proposal-chatops/slack/interactions`.
 4. Install the app in your workspace. Set the bot token (`xoxb-...`) as `SLACK_BOT_TOKEN` and the signing secret
    from **Basic Information** as `SLACK_SIGNING_SECRET`, for every automation that posts.
 
@@ -320,7 +362,7 @@ Errors and logs never hold the bot token or the webhook URL.
 
 ## Run locally
 
-Run an automation on your computer, and give Massdriver a public URL with a tunnel.
+Run automations on your computer, and give Massdriver a public URL with a tunnel.
 
 ### 1. Start the automation
 
@@ -329,9 +371,9 @@ From a clone of this repository:
 ```bash
 export MASSDRIVER_ORGANIZATION_ID=acme
 export MASSDRIVER_API_KEY=md_...
-export MASSDRIVER_SIGNING_SECRET=whsec_...   # set after step 3; any whsec_ value works until then
+export MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM=whsec_...   # set after step 3; any whsec_ value works until then
 export CONFIG_FILE=automations/autodeploy-downstream/config.example.yaml
-go run ./cmd/massdriver-automations run autodeploy-downstream
+go run ./cmd/massdriver-automations run
 ```
 
 Or with Docker:
@@ -339,11 +381,12 @@ Or with Docker:
 ```bash
 docker run --rm -p 8080:8080 \
   -v "$PWD/automations/autodeploy-downstream/config.example.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  -e MASSDRIVER_ORGANIZATION_ID -e MASSDRIVER_API_KEY -e MASSDRIVER_SIGNING_SECRET \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run autodeploy-downstream
+  -e MASSDRIVER_ORGANIZATION_ID -e MASSDRIVER_API_KEY -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM \
+  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
 ```
 
-The automation listens on port 8080. Set `PORT` to change it.
+To run more automations, put their sections in one file. The process listens on port 8080. Set `PORT` to change
+it.
 
 ### 2. Open a tunnel
 
@@ -404,24 +447,25 @@ These URLs change each time the tunnel starts, unless you have a fixed domain.
 
 ### 3. Create the event destination
 
-Use the command in the automation's README, with the tunnel URL and the `/hooks/massdriver` path:
+Use the command in the automation's README, with the tunnel URL and the automation's `/<name>/hooks/massdriver`
+path:
 
 ```bash
 mass event destination create \
   --name autodeploy-downstream-local \
-  --url https://<tunnel-host>/hooks/massdriver \
+  --url https://<tunnel-host>/autodeploy-downstream/hooks/massdriver \
   --event-type deployment.completed \
   --condition '.data.metadata.deployment_action == "PROVISION"'
 ```
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`, and restart the
-automation. Click **Send test event** on the destination: the automation answers `204` to the
+Copy the signing secret from the destination's **Overview** tab into
+`MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM`, and restart the process. Click **Send test event** on the destination: the automation answers `204` to the
 `event_destination.tested` event, which shows that the URL and the secret work.
 
 When the tunnel URL changes, update the destination:
 
 ```bash
-mass event destination update <id> --url https://<new-tunnel-host>/hooks/massdriver
+mass event destination update <id> --url https://<new-tunnel-host>/autodeploy-downstream/hooks/massdriver
 ```
 
 Events that arrived while the tunnel was down wait as failed deliveries. Send them again with
@@ -440,7 +484,7 @@ cat > event.json <<'JSON'
          "attributes":{"md-instance":"api-prod-database"},
          "metadata":{"deployment_action":"PROVISION"}}}
 JSON
-MASSDRIVER_SIGNING_SECRET=whsec_... scripts/send-event.sh event.json http://localhost:8080/hooks/massdriver
+MASSDRIVER_SIGNING_SECRET=whsec_... scripts/send-event.sh event.json http://localhost:8080/autodeploy-downstream/hooks/massdriver
 ```
 
 It prints the status code. Each automation drops an event id it has already handled, so change `id` to send the
@@ -459,10 +503,12 @@ type Automation interface {
 - `pkg/automation` verifies the signature, drops repeated event ids, and calls `Handle`. Return an error to
   respond `500`, so Massdriver sends the event again. Massdriver waits 10 seconds for a response, so start long
   work in a goroutine.
-- Implement `Routes(mux *http.ServeMux)` to serve more routes, such as a callback from Slack or a web page.
-- Read settings with `automation.LoadConfig(&cfg)`. It decodes the file at `CONFIG_FILE` and refuses unknown keys.
-  Give the config a `Validate() error` method to check it and fill its defaults. Read only credentials and
-  deployment wiring from the environment.
+- Implement `Routes(mux *http.ServeMux)` to serve more routes, such as a callback from Slack or a web page. The
+  runner serves them under `/<name>/`, so register `/run`, not `/<name>/run`, and link pages with relative URLs.
+- `Definition.New` gets a context and the automation's section of the config file. Decode it with
+  `section.Decode(&cfg)`, which refuses unknown keys. Give the config a `Validate() error` method to check it and
+  fill its defaults. Start background loops from the context: it carries a logger with the automation's name, and
+  ends at shutdown. Read only credentials and deployment wiring from the environment.
 - Call other services with `automation.HTTPClient(timeout)`, so the calls are in the event's trace.
 - `pkg/slack` posts to Slack with the bot token or the webhook. Give the config a `slack` section of type
   `slack.Config`.

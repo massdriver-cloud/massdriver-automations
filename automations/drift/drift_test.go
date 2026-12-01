@@ -289,7 +289,7 @@ func TestScheduledRunPlansMatchedProvisionedInstances(t *testing.T) {
 	e.api.instances["api-prod-old"] = fakeInstance{status: "DECOMMISSIONED", latest: "COMPLETED", provision: "dep-old-1"}
 
 	c := cron.New()
-	if err := e.d.Schedule(c); err != nil {
+	if err := e.d.Schedule(t.Context(), c); err != nil {
 		t.Fatal(err)
 	}
 	entries := c.Entries()
@@ -639,7 +639,7 @@ func TestRunEndpoint(t *testing.T) {
 	e.api.instances["api-prod-db"] = provisioned("dep-db-1")
 
 	post := func(check, auth string) int {
-		req := httptest.NewRequest(http.MethodPost, "/drift/run?check="+check, nil)
+		req := httptest.NewRequest(http.MethodPost, "/run?check="+check, nil)
 		if auth != "" {
 			req.Header.Set("Authorization", auth)
 		}
@@ -688,7 +688,7 @@ func TestAnalyzeImportAndForget(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "drift", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(cfg.Checks); got != 3 {

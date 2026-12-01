@@ -45,7 +45,13 @@ locals {
       s3_write = null
       # The task role reads CloudWatch metrics and alarms.
       cloudwatch_read = false
-    }, local.automation)
+      }, local.automation, {
+      # The config file holds each automation's config under its name.
+      files = {
+        for f, content in local.automation.files :
+        f => f == local.config_file ? "${local.automation.name}:\n  ${indent(2, content)}" : content
+      }
+    })
   }
   stateful = { for name, a in local.enabled : name => a if a.state }
 
@@ -63,7 +69,7 @@ locals {
         for k, v in merge(a.secrets, { OTEL_EXPORTER_OTLP_HEADERS = lookup(local.secrets, "OTEL_EXPORTER_OTLP_HEADERS", "") }) :
         k => tostring(v) if v != null && v != ""
       },
-      { MASSDRIVER_SIGNING_SECRET = massdriver_event_destination.main[name].signing_secret }
+      { "MASSDRIVER_SIGNING_SECRET_${upper(replace(name, "-", "_"))}" = massdriver_event_destination.main[name].signing_secret }
     )
   }
 

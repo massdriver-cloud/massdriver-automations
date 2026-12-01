@@ -39,7 +39,13 @@ locals {
       scripts    = {}
       site_dir   = ""
       large      = false
-    }, local.automation)
+      }, local.automation, {
+      # The config file holds each automation's config under its name.
+      files = {
+        for f, content in local.automation.files :
+        f => f == local.config_file ? "${local.automation.name}:\n  ${indent(2, content)}" : content
+      }
+    })
   }
 
   # Unset settings are left out, so the automation uses its own default.
@@ -51,7 +57,7 @@ locals {
           OTEL_EXPORTER_OTLP_HEADERS  = lookup(local.secrets, "OTEL_EXPORTER_OTLP_HEADERS", "")
         }) : k => tostring(v) if v != null && v != ""
       },
-      { MASSDRIVER_SIGNING_SECRET = massdriver_event_destination.main[name].signing_secret }
+      { "MASSDRIVER_SIGNING_SECRET_${upper(replace(name, "-", "_"))}" = massdriver_event_destination.main[name].signing_secret }
     )
   }
 

@@ -317,7 +317,7 @@ func TestFailedDeploymentHaltsAndRunResumes(t *testing.T) {
 		t.Fatalf("a halted train deployed: %d", n)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/upgrade-train/run?train=db&version=1.3.0", nil)
+	req := httptest.NewRequest(http.MethodPost, "/run?train=db&version=1.3.0", nil)
 	req.Header.Set("Authorization", "Bearer train-token")
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
@@ -449,22 +449,22 @@ func TestRoutes(t *testing.T) {
 		e.h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	if code := post("/upgrade-train/run?train=db", "wrong"); code != http.StatusUnauthorized {
+	if code := post("/run?train=db", "wrong"); code != http.StatusUnauthorized {
 		t.Errorf("wrong token: %d", code)
 	}
-	if code := post("/upgrade-train/run?train=nope", "train-token"); code != http.StatusNotFound {
+	if code := post("/run?train=nope", "train-token"); code != http.StatusNotFound {
 		t.Errorf("unknown train: %d", code)
 	}
-	if code := post("/upgrade-train/run?train=db&bundle=other", "train-token"); code != http.StatusBadRequest {
+	if code := post("/run?train=db&bundle=other", "train-token"); code != http.StatusBadRequest {
 		t.Errorf("uncovered bundle: %d", code)
 	}
-	if code := post("/upgrade-train/run?train=db", "train-token"); code != http.StatusAccepted {
+	if code := post("/run?train=db", "train-token"); code != http.StatusAccepted {
 		t.Fatalf("run latest: %d", code)
 	}
 	if r := e.t.st.Runs["db/api-db"]; r == nil || r.Version != "1.3.0" {
 		t.Fatalf("run = %+v", r)
 	}
-	if code := post("/upgrade-train/halt?train=db", "train-token"); code != http.StatusOK {
+	if code := post("/halt?train=db", "train-token"); code != http.StatusOK {
 		t.Errorf("halt: %d", code)
 	}
 	if r := e.t.st.Runs["db/api-db"]; r.Phase != PhaseHalted {
@@ -524,7 +524,7 @@ func TestBundleConfigWithNullsLoads(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "upgrade-train", &cfg); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -34,7 +34,7 @@ func Test(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 
 	var cfg Config
-	if err := automation.LoadConfigFile(*configFile, &cfg); err != nil {
+	if err := automation.LoadConfigFile(*configFile, "log-results", &cfg); err != nil {
 		return err
 	}
 	in := stdin

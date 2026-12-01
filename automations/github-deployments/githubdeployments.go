@@ -29,9 +29,9 @@ var Definition = automation.Definition{
 	Name:        "github-deployments",
 	Description: "Mirrors Massdriver deployments as GitHub Deployments in the repo set on the instance.",
 	Events:      []string{"deployment.started", "deployment.completed", "deployment.failed", "deployment.aborted"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		cfg := DefaultConfig()
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		v, err := automation.RequireEnv(cfg.GitHub.TokenEnv)

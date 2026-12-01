@@ -48,7 +48,7 @@ params:
           type: string
           title: Host
           description: Where the automation is served, such as `statuspage.automations.acme.com`. Point it at the ingress
-            controller. Massdriver sends events to `https://<host>/hooks/massdriver`.
+            controller. Massdriver sends events to `https://<host>/statuspage/hooks/massdriver`.
           pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
           message:
             pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.
@@ -85,9 +85,10 @@ params:
             base_url:
               type: string
               title: Base URL
-              description: Absolute URLs in the Atom feed and `status.json` start with this.
+              description: Absolute URLs in the Atom feed and `status.json` start with this. The site is under `/statuspage/`
+                of the host.
               examples:
-              - https://status.acme.com
+              - https://status.acme.com/statuspage
               pattern: ^https?://[^\s]+$
               message:
                 pattern: Must be a URL.

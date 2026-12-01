@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -64,9 +63,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Scores instances against scorecards, and writes the scores and the facts they use to the stash.",
 	Events:      Events,
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		client, err := massdriver.FromEnv()
@@ -74,7 +73,6 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		s := New(&cfg, &GraphQLAPI{Client: client}, &GraphQLStash{API: client}, time.Now)
-		ctx := context.Background()
 		for i := 0; i < workers; i++ {
 			go s.queue.work(ctx, s.run)
 		}
@@ -210,7 +208,7 @@ func (s *Scorecards) queueRollups(env, project string) {
 // Run queues a pass over every instance now and then on each interval, until ctx is done. The pass catches what
 // time changes, such as deployments that leave the window, and events that never arrived.
 func (s *Scorecards) Run(ctx context.Context) {
-	slog.Default().Info("scorecards started", "interval", time.Duration(s.cfg.Interval).String(),
+	automation.Logger(ctx).Info("scorecards started", "interval", time.Duration(s.cfg.Interval).String(),
 		"scorecards", len(s.cfg.Scorecards))
 	t := time.NewTicker(time.Duration(s.cfg.Interval))
 	defer t.Stop()

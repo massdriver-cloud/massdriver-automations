@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
 )
 
 const stashConfig = testConfig + `
@@ -353,7 +355,7 @@ func TestStashReadsEachEnvironmentWithItsInstances(t *testing.T) {
 func TestStashMinLevelIsChecked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "statuspage.yaml")
 	_ = os.WriteFile(path, []byte("stash: {min_level: critical}\npages: [{title: A, environments: [{id: a-b, title: B}]}]\n"), 0o644)
-	if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "stash.min_level must be info, warning, or error") {
+	if _, err := LoadConfig(automationtest.Config(t, "statuspage", path)); err == nil || !strings.Contains(err.Error(), "stash.min_level must be info, warning, or error") {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -576,7 +576,7 @@ func TestNullSettingsTakeDefaults(t *testing.T) {
 
 func TestExampleConfigLoads(t *testing.T) {
 	var cfg Config
-	if err := automation.LoadConfigFile("config.example.yaml", &cfg); err != nil {
+	if err := automation.LoadConfigFile("config.example.yaml", "leaderboard", &cfg); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Routes) != 3 || cfg.Routes[0].PullRequests == nil || cfg.Routes[2].Static == nil {

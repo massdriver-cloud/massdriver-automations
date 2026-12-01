@@ -2,7 +2,7 @@
 
 Runs [stale-proposals](../../automations/stale-proposals) on Amazon ECS with Fargate. Posts a digest of the proposed deployments that have waited too long for approval, with Slack mentions for the people who can approve them, and can reject the oldest. Set the `STALE_PROPOSALS_RUN_TOKEN` secret to start runs with `POST https://<host>/stale-proposals/run`.
 
-The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run stale-proposals`, serves it at **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's config file.
+The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run stale-proposals`, serves it under `/stale-proposals/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/stale-proposals/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
 The same automation on Kubernetes is [massdriver-stale-proposals](../massdriver-stale-proposals). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 

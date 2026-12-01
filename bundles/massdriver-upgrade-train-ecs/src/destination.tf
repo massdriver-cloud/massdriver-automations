@@ -4,7 +4,7 @@ resource "massdriver_event_destination" "main" {
   name    = local.name_prefix
   adapter = "HTTP"
   config = jsonencode({
-    url = "https://${each.value.host}/hooks/massdriver"
+    url = "https://${each.value.host}/${each.key}/hooks/massdriver"
   })
 
   event_types = each.value.event_types

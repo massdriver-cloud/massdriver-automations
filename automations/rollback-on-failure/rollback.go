@@ -38,9 +38,9 @@ var Definition = automation.Definition{
 	Name:        "rollback-on-failure",
 	Description: "Rolls an opted-in instance back to its last completed deployment when a deployment fails.",
 	Events:      []string{"deployment.failed", "deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		cfg := DefaultConfig()
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -48,7 +48,7 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.Slack.Channel)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.Slack.Channel)
 		return New(api, sl, cfg), nil
 	},
 }

@@ -3,6 +3,14 @@
 Configs for Tendwell Health, a telehealth company with three teams and an app each: Visits (booking and
 reminders), Care (charting), and Billing (claims). Each app has a `dev` and a `prod` environment.
 
+Each file is a config file with one automation's section. To run several automations in one process, put their
+sections in one file:
+
+```bash
+cat autodeploy-downstream.yaml rollback-on-failure.yaml drift.yaml > config.yaml
+CONFIG_FILE=config.yaml massdriver-automations run
+```
+
 | Config | What it does for Tendwell |
 |---|---|
 | [autodeploy-downstream](autodeploy-downstream.yaml) | Dev apps redeploy when a database, queue, or bucket they use changes. Prod gets a proposal for a person to approve. |

@@ -166,7 +166,7 @@ environment.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_SCORECARDS` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | Required. Your organization's identifier. |
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -174,7 +174,7 @@ environment.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
+The config is the `scorecards` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key
 stops the automation at start.
 
 | Key | Default | |
@@ -214,7 +214,7 @@ The service account needs:
 ```bash
 mass event destination create \
   --name scorecards \
-  --url https://scorecards.example.com/hooks/massdriver \
+  --url https://automations.example.com/scorecards/hooks/massdriver \
   --event-type deployment.completed --event-type deployment.failed \
   --event-type deployment.aborted --event-type deployment.rejected \
   --event-type 'alarm.*' --event-type alarm_state.created \
@@ -228,7 +228,7 @@ List in the condition the keys your checks read, so that other automations' freq
 traffic every minute, are not sent. The automation drops a stash event of a key no check reads, and of the keys it
 writes itself, on its own as well.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_SCORECARDS`.
 
 ## Run
 
@@ -237,7 +237,7 @@ docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_SCORECARDS=whsec_... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run scorecards
 ```
 

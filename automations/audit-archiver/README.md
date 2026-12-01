@@ -16,7 +16,7 @@ event. The retry writes only to the sinks that failed.
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_AUDIT_ARCHIVER` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `CONFIG_FILE` | The config file. Default: `/etc/massdriver-automations/config.yaml`. |
 | `AWS_REGION` | The region of the bucket, when `s3.region` is not set. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The S3 credentials. The sink also reads the other standard AWS sources: a profile, web identity (IRSA, EKS Pod Identity), or the instance or task role. |
@@ -25,7 +25,7 @@ event. The retry writes only to the sinks that failed.
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `audit-archiver` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -61,10 +61,10 @@ drop the events that have no attributes, such as access token and service accoun
 ```bash
 mass event destination create \
   --name audit-archiver \
-  --url https://audit-archiver.example.com/hooks/massdriver
+  --url https://automations.example.com/audit-archiver/hooks/massdriver
 ```
 
-Copy the signing secret from the **Overview** tab of the destination into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the **Overview** tab of the destination into `MASSDRIVER_SIGNING_SECRET_AUDIT_ARCHIVER`.
 
 The destination receives events that occur after you create it. To archive older events, read them with the
 `auditLogs` query.
@@ -74,7 +74,7 @@ The destination receives events that occur after you create it. To archive older
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_AUDIT_ARCHIVER=whsec_... \
   -e AWS_ACCESS_KEY_ID=... \
   -e AWS_SECRET_ACCESS_KEY=... \
   -e SPLUNK_HEC_TOKEN=... \

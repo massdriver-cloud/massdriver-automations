@@ -62,7 +62,7 @@ params:
           type: string
           title: Host
           description: Where the automation is served. Empty uses `github-deployments.<domain of the cluster's hosted
-            zone>`. The load balancer's HTTPS listener needs a certificate for it. Massdriver sends events to `https://<host>/hooks/massdriver`.
+            zone>`. The load balancer's HTTPS listener needs a certificate for it. Massdriver sends events to `https://<host>/github-deployments/hooks/massdriver`.
           pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
           message:
             pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.

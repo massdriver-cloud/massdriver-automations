@@ -7,7 +7,6 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,9 +43,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Posts a digest of proposed deployments that wait too long for approval, and can reject the oldest.",
 	Events:      []string{"deployment.proposed"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -54,14 +53,14 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.Slack.Channel)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.Slack.Channel)
 		s := New(api, sl, &cfg, os.Getenv("STALE_PROPOSALS_RUN_TOKEN"))
 		if cfg.Schedule == "" && s.runToken == "" {
-			slog.Warn("stale-proposals will never run: set schedule or STALE_PROPOSALS_RUN_TOKEN")
+			automation.Logger(ctx).Warn("stale-proposals will never run: set schedule or STALE_PROPOSALS_RUN_TOKEN")
 		}
 		if cfg.Schedule != "" {
 			c := cron.New()
-			if _, err := c.AddFunc(cfg.spec(), func() { s.runLogged(context.Background()) }); err != nil {
+			if _, err := c.AddFunc(cfg.spec(), func() { s.runLogged(ctx) }); err != nil {
 				return nil, err
 			}
 			c.Start()
@@ -96,7 +95,7 @@ func (s *Stale) Routes(mux *http.ServeMux) {
 	if s.runToken == "" {
 		return
 	}
-	mux.HandleFunc("POST /stale-proposals/run", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
 		want := []byte("Bearer " + s.runToken)
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)

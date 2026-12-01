@@ -24,7 +24,7 @@ Filters, grouping, the measure, and the date range are in the URL, so you can sh
    cost summary of every instance from the Massdriver API.
 2. It records each instance's last-day cost once a day in `STATE_DIR`. The daily chart comes from this history.
    An instance that was deleted stays in the history under the group it had.
-3. It serves the dashboard at `/` and the data at `/api/costs.json`, behind basic auth.
+3. It serves the dashboard at `/cost-explorer/` and the data at `/cost-explorer/api/costs.json`, behind basic auth.
 
 Only the attributes in `dimensions` reach the browser.
 
@@ -47,7 +47,7 @@ Every key is optional. See [config.example.yaml](config.example.yaml).
 | Variable | |
 |---|---|
 | `MASSDRIVER_ORGANIZATION_ID`, `MASSDRIVER_API_KEY` | Required. The service account needs `project:view` on the projects whose costs it shows. |
-| `MASSDRIVER_SIGNING_SECRET` | Required. The signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_COST_EXPLORER` | Required. The signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `COST_EXPLORER_PASSWORD` | The basic auth password. Required unless `public` is `true`. |
 | `STATE_DIR` | Where the daily history is kept. Without it, history starts at each restart. |
 
@@ -59,12 +59,12 @@ instance shows up 30 seconds after its deployment.
 ```bash
 mass event destination create \
   --name cost-explorer \
-  --url https://costs.example.com/hooks/massdriver \
+  --url https://automations.example.com/cost-explorer/hooks/massdriver \
   --event-type deployment.completed \
   --condition '.data.metadata.deployment_action == "PROVISION" or .data.metadata.deployment_action == "DECOMMISSION"'
 ```
 
-Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET_COST_EXPLORER`.
 
 ## Run
 
@@ -74,13 +74,13 @@ docker run -p 8080:8080 \
   -v "$PWD/state:/state" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_COST_EXPLORER=whsec_... \
   -e COST_EXPLORER_PASSWORD=... \
   -e STATE_DIR=/state \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run cost-explorer
 ```
 
-Open `http://localhost:8080` and sign in as `massdriver`.
+Open `http://localhost:8080/cost-explorer/` and sign in as `massdriver`.
 
 ## Limits
 

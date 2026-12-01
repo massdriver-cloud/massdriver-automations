@@ -79,7 +79,7 @@ input, and these environment variables:
 | `MD_ATTR_<KEY>` | Each attribute. The key is in upper case, with `_` in place of other characters: `md-instance` is `MD_ATTR_MD_INSTANCE`. |
 | `MD_METADATA_<KEY>` | Each metadata field, such as `MD_METADATA_DEPLOYMENT_ACTION`. |
 
-The command also gets the environment of the router, without `MASSDRIVER_SIGNING_SECRET` and `MASSDRIVER_API_KEY`.
+The command also gets the environment of the process, without `MASSDRIVER_API_KEY` and the signing secrets of every automation in it. The other variables of the process, such as the tokens of other automations in the same process, stay visible.
 The default image has no shell and no tools. Use the [`-scripts` image](#the--scripts-image) for commands.
 
 #### `massdriver`
@@ -127,7 +127,7 @@ The [event destination docs](https://docs.massdriver.cloud/platform-operations/e
 type and its entity.
 
 **jq** uses [gojq](https://github.com/itchyny/gojq). A `when`, `body`, or `variables` expression uses its first
-output. `env.NAME` and `$ENV.NAME` read the environment of the router, without `MASSDRIVER_SIGNING_SECRET` and
+output. `env.NAME` and `$ENV.NAME` read the environment of the process, without the signing secrets and
 `MASSDRIVER_API_KEY`. Each evaluation stops after 2 seconds. In YAML, put jq in single quotes or a block (`|`):
 `\(` is not valid in a double-quoted YAML string.
 
@@ -150,7 +150,7 @@ step with an error. A `when` template must render `true`; spaces around it are i
 |---|---|
 | `attr "md-instance"` | An attribute of the event's entity. Use it for keys with `-`. |
 | `json .data.entity` | The value as JSON. Use it to put values in a JSON body or variables. |
-| `env "DNS_TOKEN"` | An environment variable of the router. Empty for `MASSDRIVER_SIGNING_SECRET` and `MASSDRIVER_API_KEY`. |
+| `env "DNS_TOKEN"` | An environment variable of the router. Empty for the signing secrets and `MASSDRIVER_API_KEY`. |
 
 ### No branching
 
@@ -297,7 +297,7 @@ routes:
 
 | Variable | |
 |---|---|
-| `MASSDRIVER_SIGNING_SECRET` | Required. The `whsec_` signing secret of the event destination. |
+| `MASSDRIVER_SIGNING_SECRET_ROUTER` | Required. The `whsec_` signing secret of the event destination. `signing_secret_env` in the config names another variable. |
 | `CONFIG_FILE` | The config file. Default: `/etc/massdriver-automations/config.yaml`. |
 | `MASSDRIVER_ORGANIZATION_ID`, `MASSDRIVER_API_KEY` | Required when a route has a `massdriver` step. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
@@ -305,7 +305,7 @@ routes:
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
 
-The config file is YAML. [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
+The config is the `router` section of the [config file](../../README.md#config-file). [`config.example.yaml`](config.example.yaml) has every key, with comments. An unknown key stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
@@ -327,7 +327,7 @@ each type in the `events` of your routes. For the PagerDuty example:
 ```bash
 mass event destination create \
   --name router \
-  --url https://router.example.com/hooks/massdriver \
+  --url https://automations.example.com/router/hooks/massdriver \
   --event-type deployment.failed \
   --attribute md-environment=prod \
   --condition '.data.metadata.deployment_action == "PROVISION"'
@@ -337,14 +337,14 @@ An `--attribute` or `--condition` on the destination applies to every route. Use
 same filter, and keep the route's own `match` and `when` as well. Massdriver marks the events that the filter drops
 as `SKIPPED` and does not send them.
 
-Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_ROUTER`.
 
 ## Run
 
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  -e MASSDRIVER_SIGNING_SECRET=whsec_... \
+  -e MASSDRIVER_SIGNING_SECRET_ROUTER=whsec_... \
   -e PAGERDUTY_ROUTING_KEY=... \
   ghcr.io/massdriver-cloud/massdriver-automations:0.3 run router
 ```

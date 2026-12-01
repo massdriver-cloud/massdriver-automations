@@ -37,9 +37,9 @@ var Definition = automation.Definition{
 	Name:        "params-to-git",
 	Description: "Writes the params of each successful deployment to params.json in a GitHub repository.",
 	Events:      []string{"deployment.completed"},
-	New: func() (automation.Automation, error) {
+	New: func(_ context.Context, section automation.Config) (automation.Automation, error) {
 		cfg := DefaultConfig()
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		if cfg.usesGitHub() {

@@ -45,7 +45,7 @@ params:
           type: string
           title: Host
           description: Where the automation is served, such as `rollback-on-failure.automations.acme.com`. Point it at
-            the ingress controller. Massdriver sends events to `https://<host>/hooks/massdriver`.
+            the ingress controller. Massdriver sends events to `https://<host>/rollback-on-failure/hooks/massdriver`.
           pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
           message:
             pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.

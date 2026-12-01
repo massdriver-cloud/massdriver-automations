@@ -1,13 +1,14 @@
-// massdriver-automations runs one Massdriver automation.
+// massdriver-automations runs Massdriver automations in one process.
 //
 //	massdriver-automations list
-//	massdriver-automations run <name>
+//	massdriver-automations run [name...]
 //	massdriver-automations test <name> [args]
 //
-// AUTOMATION=<name> works in place of `run <name>`, for platforms that set only environment variables.
+// `run` with no names runs every automation that has a section in the config file.
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -29,10 +31,6 @@ var version = "dev"
 
 func main() {
 	args := os.Args[1:]
-	if len(args) == 0 && os.Getenv("AUTOMATION") != "" {
-		args = []string{"run", os.Getenv("AUTOMATION")}
-	}
-
 	switch {
 	case len(args) == 1 && args[0] == "list":
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
@@ -41,31 +39,39 @@ func main() {
 			fmt.Fprintf(w, "%s\t%s\t%s\n", d.Name, strings.Join(d.Events, ","), d.Description)
 		}
 		_ = w.Flush()
-	case len(args) == 2 && args[0] == "run":
-		os.Exit(run(args[1]))
+	case len(args) >= 1 && args[0] == "run":
+		os.Exit(run(args[1:]))
 	case len(args) >= 2 && args[0] == "test":
 		os.Exit(test(args[1], args[2:]))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: massdriver-automations list | run <name> | test <name> [args]")
+		fmt.Fprintln(os.Stderr, "usage: massdriver-automations list | run [name...] | test <name> [args]")
 		os.Exit(2)
 	}
 }
 
-func run(name string) int {
+func definition(name string) (automation.Definition, bool) {
+	for _, d := range automations.All {
+		if d.Name == name {
+			return d, true
+		}
+	}
+	return automation.Definition{}, false
+}
+
+func run(names []string) int {
 	log, err := automation.NewLogger(os.Stderr, automation.Env("LOG_FORMAT", "auto"), automation.Env("LOG_LEVEL", "info"))
 	if err != nil {
-		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("invalid log config",
-			"automation", name, "version", version, "err", err)
+		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("invalid log config", "version", version, "err", err)
 		return 1
 	}
-	log = log.With("automation", name, "version", version)
+	log = log.With("version", version)
 	// SetDefault also sends the standard library's log package through this logger.
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	shutdownTracing, err := automation.StartTracing(ctx, name, version)
+	shutdownTracing, err := automation.StartTracing(ctx, version)
 	if err != nil {
 		log.Error("invalid tracing config", "err", err)
 		return 1
@@ -81,49 +87,101 @@ func run(name string) int {
 			log.Warn("trace flush failed", "err", automation.RedactURL(err))
 		}
 	}()
-	if err := serve(ctx, name); err != nil {
+
+	mounts, err := start(ctx, log, automation.ConfigPath(), names)
+	if err != nil {
+		var se *startError
 		var ce *automation.ConfigError
-		if errors.As(err, &ce) {
+		switch {
+		case errors.As(err, &se) && errors.As(se.err, &ce):
+			log.Error("invalid config", "automation", se.name, "err", se.err)
+		case errors.As(err, &se):
+			log.Error("start failed", "automation", se.name, "err", se.err)
+		case errors.As(err, &ce):
 			log.Error("invalid config", "err", err)
-			return 1
+		default:
+			log.Error("start failed", "err", err)
 		}
+		return 1
+	}
+	if err := automation.Serve(ctx, ":"+automation.Env("PORT", "8080"), mounts...); err != nil {
 		log.Error("exit", "err", err)
 		return 1
 	}
 	return 0
 }
 
-func test(name string, args []string) int {
-	for _, d := range automations.All {
-		if d.Name != name {
-			continue
-		}
-		if d.Test == nil {
-			fmt.Fprintf(os.Stderr, "%s has no test mode\n", name)
-			return 2
-		}
-		if err := d.Test(args, os.Stdin, os.Stdout); err != nil {
-			if !errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintln(os.Stderr, err)
-			}
-			return 1
-		}
-		return 0
-	}
-	fmt.Fprintf(os.Stderr, "unknown automation %q; run `massdriver-automations list`\n", name)
-	return 2
+// startError is an automation that did not start.
+type startError struct {
+	name string
+	err  error
 }
 
-func serve(ctx context.Context, name string) error {
-	for _, d := range automations.All {
-		if d.Name != name {
+func (e *startError) Error() string { return e.name + ": " + e.err.Error() }
+func (e *startError) Unwrap() error { return e.err }
+
+// start starts the automations names, or every automation with a section in the config file when names is empty.
+func start(ctx context.Context, log *slog.Logger, path string, names []string) ([]automation.Mount, error) {
+	file, err := automation.ReadConfigFile(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range file.Names() {
+		if _, ok := definition(n); !ok {
+			return nil, &automation.ConfigError{Path: path, Err: fmt.Errorf("%s is not an automation; run `massdriver-automations list`", n)}
+		}
+	}
+	if len(names) == 0 {
+		names = file.Names()
+		if len(names) == 0 {
+			return nil, &automation.ConfigError{Path: path, Err: errors.New("no automations: add a section for each automation to run, or name them after `run`")}
+		}
+	}
+
+	var mounts []automation.Mount
+	for _, name := range names {
+		if slices.ContainsFunc(mounts, func(m automation.Mount) bool { return m.Name == name }) {
 			continue
 		}
-		a, err := d.New()
-		if err != nil {
-			return err
+		d, ok := definition(name)
+		if !ok {
+			return nil, fmt.Errorf("unknown automation %q; run `massdriver-automations list`", name)
 		}
-		return automation.Serve(ctx, ":"+automation.Env("PORT", "8080"), a)
+		cfg, err := file.Config(name)
+		if err != nil {
+			return nil, &startError{name, err}
+		}
+		env := cmp.Or(cfg.SigningSecretEnv, automation.DefaultSigningSecretEnv(name))
+		secret, err := automation.SigningSecretFromEnv(env)
+		if err != nil {
+			return nil, &startError{name, err}
+		}
+		alog := log.With("automation", name)
+		a, err := d.New(automation.WithLogger(ctx, alog), cfg)
+		if err != nil {
+			return nil, &startError{name, err}
+		}
+		mounts = append(mounts, automation.Mount{Name: name, Automation: a, SigningSecret: secret, Log: alog})
+		alog.Info("started", "path", "/"+name+"/")
 	}
-	return fmt.Errorf("unknown automation %q; run `massdriver-automations list`", name)
+	return mounts, nil
+}
+
+func test(name string, args []string) int {
+	d, ok := definition(name)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown automation %q; run `massdriver-automations list`\n", name)
+		return 2
+	}
+	if d.Test == nil {
+		fmt.Fprintf(os.Stderr, "%s has no test mode\n", name)
+		return 2
+	}
+	if err := d.Test(args, os.Stdin, os.Stdout); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		return 1
+	}
+	return 0
 }

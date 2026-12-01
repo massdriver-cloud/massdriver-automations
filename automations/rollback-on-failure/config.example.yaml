@@ -1,24 +1,26 @@
-# rollback-on-failure config. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
-# Every key is optional. Without a config file, instances with autorollback=true opt in, and notices go to the
-# logs and to the Slack webhook, if one is set.
+# A config file that runs rollback-on-failure. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
 
-# The attribute key and value that opt an instance in. The key must be a component custom attribute that allows
-# the value.
-attribute:
-  key: autorollback
-  value: "true"
+rollback-on-failure:
+  # Every key is optional. Without a config file, instances with autorollback=true opt in, and notices go to the
+  # logs and to the Slack webhook, if one is set.
 
-slack:
-  # The channel for rollback notices, with SLACK_BOT_TOKEN. The rollback's result is a reply in the notice's thread.
-  # Empty posts nothing. Ignored with only SLACK_WEBHOOK_URL.
-  channel: "#deploys"
+  # The attribute key and value that opt an instance in. The key must be a component custom attribute that allows
+  # the value.
+  attribute:
+    key: autorollback
+    value: "true"
 
-massdriver:
-  # The Massdriver UI, for the links in notices. Default: https://app.massdriver.cloud.
-  app_url: https://app.massdriver.cloud
+  slack:
+    # The channel for rollback notices, with SLACK_BOT_TOKEN. The rollback's result is a reply in the notice's thread.
+    # Empty posts nothing. Ignored with only SLACK_WEBHOOK_URL.
+    channel: "#deploys"
 
-results:
-  # The start of the stash keys of the results this automation writes. Default: md/v1. The server rejects an md/
-  # key until its widget catalog has it; a prefix outside md/, such as results/v1, shows each result as a labeled
-  # metadata row until then.
-  prefix: md/v1
+  massdriver:
+    # The Massdriver UI, for the links in notices. Default: https://app.massdriver.cloud.
+    app_url: https://app.massdriver.cloud
+
+  results:
+    # The start of the stash keys of the results this automation writes. Default: md/v1. The server rejects an md/
+    # key until its widget catalog has it; a prefix outside md/, such as results/v1, shows each result as a labeled
+    # metadata row until then.
+    prefix: md/v1

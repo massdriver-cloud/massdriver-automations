@@ -8,7 +8,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -54,9 +53,9 @@ var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Deploys presets, merged presets, mutated params, and gibberish to matching instances on a schedule.",
 	Events:      []string{"deployment.completed", "deployment.failed", "deployment.aborted", "deployment.rejected"},
-	New: func() (automation.Automation, error) {
+	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
-		if err := automation.LoadConfig(&cfg); err != nil {
+		if err := section.Decode(&cfg); err != nil {
 			return nil, err
 		}
 		api, err := massdriver.FromEnv()
@@ -64,14 +63,14 @@ var Definition = automation.Definition{
 			return nil, err
 		}
 		sl := slack.FromEnv()
-		sl.WarnIgnoredChannels(slog.Default(), cfg.Slack.Channel)
+		sl.WarnIgnoredChannels(automation.Logger(ctx), cfg.Slack.Channel)
 		c := New(api, sl, &cfg, os.Getenv("CHAOS_MONKEY_RUN_TOKEN"))
 		if cfg.Schedule == "" && c.runToken == "" {
-			slog.Warn("chaos-monkey will never run: set schedule or CHAOS_MONKEY_RUN_TOKEN")
+			automation.Logger(ctx).Warn("chaos-monkey will never run: set schedule or CHAOS_MONKEY_RUN_TOKEN")
 		}
 		if cfg.Schedule != "" {
 			cr := cron.New()
-			if _, err := cr.AddFunc(cfg.spec(), func() { c.runLogged(context.Background(), "") }); err != nil {
+			if _, err := cr.AddFunc(cfg.spec(), func() { c.runLogged(ctx, "") }); err != nil {
 				return nil, err
 			}
 			cr.Start()
@@ -115,7 +114,7 @@ func (c *Chaos) Routes(mux *http.ServeMux) {
 	if c.runToken == "" {
 		return
 	}
-	mux.HandleFunc("POST /chaos-monkey/run", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
 		want := []byte("Bearer " + c.runToken)
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
