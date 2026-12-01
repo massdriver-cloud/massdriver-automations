@@ -170,6 +170,8 @@ def automations(k8s):
                             "API key.", {
                 "site": s("Site", "Your Datadog site, such as datadoghq.eu or us5.datadoghq.com.",
                           default="datadoghq.com"),
+                "url": s("Intake URL", "Sends through a proxy at this URL. Empty uses "
+                         "`https://http-intake.logs.<site>`.", examples=["https://dd-proxy.example.com"], **HTTPS),
                 "service": s("Service", default="massdriver"),
                 "tags": arr("Tags", s("Tag", examples=["env:prod"]), default=[]),
             }, []),

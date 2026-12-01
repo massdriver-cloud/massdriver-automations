@@ -194,6 +194,15 @@ params:
                     title: Site
                     description: Your Datadog site, such as datadoghq.eu or us5.datadoghq.com.
                     default: datadoghq.com
+                  url:
+                    type: string
+                    title: Intake URL
+                    description: Sends through a proxy at this URL. Empty uses `https://http-intake.logs.<site>`.
+                    examples:
+                    - https://dd-proxy.example.com
+                    pattern: ^https?://[^\s]+$
+                    message:
+                      pattern: Must be a URL.
                   service:
                     type: string
                     title: Service
