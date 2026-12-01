@@ -88,7 +88,6 @@ type Metric struct {
 type StashTarget struct {
 	Project     string `yaml:"project"`
 	Environment string `yaml:"environment"`
-	Component   string `yaml:"component"`
 	Instance    string `yaml:"instance"`
 	Deployment  string `yaml:"deployment"`
 }
@@ -104,7 +103,7 @@ type TextRule struct {
 
 // Scope is the entity that owns a stash.
 type Scope struct {
-	Kind string // project, environment, component, instance, or deployment
+	Kind string // project, environment, instance, or deployment
 	ID   string
 }
 
@@ -279,8 +278,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 	var kind, src string
 	n := 0
 	for _, k := range []struct{ kind, src string }{
-		{"project", s.Project}, {"environment", s.Environment}, {"component", s.Component},
-		{"instance", s.Instance}, {"deployment", s.Deployment},
+		{"project", s.Project}, {"environment", s.Environment}, {"instance", s.Instance}, {"deployment", s.Deployment},
 	} {
 		if k.src != "" {
 			kind, src = k.kind, k.src
@@ -292,7 +290,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 		kind, src = "instance", defaultStashQuery
 	case 1:
 	default:
-		return "", nil, errors.New("stash takes one of project, environment, component, instance, or deployment")
+		return "", nil, errors.New("stash takes one of project, environment, instance, or deployment")
 	}
 	code, err := compileQuery(src)
 	if err != nil {
@@ -303,8 +301,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 
 // stashSource is the text of the stash query.
 func (m *Metric) stashSource() string {
-	for _, s := range []string{m.Stash.Project, m.Stash.Environment, m.Stash.Component, m.Stash.Instance,
-		m.Stash.Deployment} {
+	for _, s := range []string{m.Stash.Project, m.Stash.Environment, m.Stash.Instance, m.Stash.Deployment} {
 		if s != "" {
 			return s
 		}

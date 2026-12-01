@@ -142,7 +142,7 @@ one of `cloudwatch`, `prometheus`, or `value`.
 |---|---|---|
 | `resource_type` | | Required. A resource type, such as `aws-rds-postgres`. `aws-rds-postgres@~1` matches every `1.x` version. |
 | `cloud_id` | | A jq query for the resource's cloud ID, such as `.payload.arn` or `.payload.name`. Required when the metric uses `{{cloud_id}}`. |
-| `stash.instance`, `.environment`, `.component`, `.project`, `.deployment` | `instance: .instance.id` | At most one: a jq query for the identifier of the stash to write. The default is the instance that produced the resource. |
+| `stash.instance`, `.environment`, `.project`, `.deployment` | `instance: .instance.id` | At most one: a jq query for the identifier of the stash to write. The default is the instance that produced the resource. |
 | `key` | | Required. Letters, digits, and `_ . / -`, up to 255 characters. |
 | `field` | | A field of a JSON value. Metrics for the same key and stash with different fields make one value. Without a field, the metric writes the whole value, and must be the only metric for its key. |
 | `format` | `JSON` with a field or an object, `TEXT` otherwise | `TEXT` or `JSON`. |
@@ -237,7 +237,7 @@ of Tendwell Health.
 
 The service account needs:
 
-- `stash:write` on the instances, environments, components and projects it writes to
+- `stash:write` on the instances, environments and projects it writes to
 - `resource:view` on the resources of each resource type, and view access to the projects of the instances that
   produced them. Without it, a resource's `instance` is null
 

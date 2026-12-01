@@ -35,7 +35,7 @@ stash-sync:
       # value, an alarm name, PromQL, or a string of a fixed value is replaced with it. A resource with no result is
       # skipped.
       cloud_id: .payload.arn | split(":") | last
-      # The stash to write: one of project, environment, component, instance, or deployment, with a jq query for its
+      # The stash to write: one of project, environment, instance, or deployment, with a jq query for its
       # identifier. Default: {instance: .instance.id}, the instance that produced the resource.
       stash:
         instance: .instance.id

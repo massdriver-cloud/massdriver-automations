@@ -420,7 +420,6 @@ func TestStashCanBeAnotherEntity(t *testing.T) {
 metrics:
   - {resource_type: aws-alb, stash: {environment: .instance.environment.id}, key: md/v1/links, label: Links, value: {links: [{label: Runbook, url: "https://wiki.example.com/runbook"}]}}
   - {resource_type: aws-alb, stash: {project: .instance.environment.project.id}, key: owner, value: billing-team}
-  - {resource_type: aws-alb, stash: {component: .instance.component.id}, key: tier, value: web}
 `)
 	e.cycle(t)
 	got := map[string]any{}
@@ -429,8 +428,7 @@ metrics:
 			got[kind+" "+id.(string)+" "+c.Key] = c.Input["label"]
 		}
 	}
-	want := map[string]any{"environment billing-dev md/v1/links": "Links", "project billing owner": nil,
-		"component billing-app tier": nil}
+	want := map[string]any{"environment billing-dev md/v1/links": "Links", "project billing owner": nil}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("writes = %v, want %v", got, want)
 	}
@@ -462,6 +460,8 @@ func TestConfigErrors(t *testing.T) {
 metrics: [{key: k, value: x}]`,
 		"two stashes": `
 metrics: [{resource_type: r, stash: {instance: .instance.id, environment: .x}, key: k, value: x}]`,
+		"a component stash": `
+metrics: [{resource_type: r, stash: {component: .instance.component.id}, key: k, value: x}]`,
 		"a bad stash query": `
 metrics: [{resource_type: r, stash: {instance: .instance[}, key: k, value: x}]`,
 		"a bad cloud_id query": `
