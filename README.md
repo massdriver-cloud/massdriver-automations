@@ -221,8 +221,7 @@ mass bundle publish
 
 | Variable | Default | |
 |---|---|---|
-| `MASSDRIVER_SIGNING_SECRET_<NAME>` | | Required for each automation that runs, unless `MASSDRIVER_SIGNING_SECRET` is set. The `whsec_` signing secret of its event destination. `<NAME>` is the automation's name in upper case with underscores, such as `MASSDRIVER_SIGNING_SECRET_STASH_SYNC`. Its `signing_secret_env` setting names another variable. |
-| `MASSDRIVER_SIGNING_SECRET` | | One `whsec_` signing secret for every automation that has no secret of its own. Every event destination that sends to this process must sign with it. It is easier to run, but less safe: anyone who gets this one secret can send forged events to every automation. |
+| `MASSDRIVER_SIGNING_SECRET_<NAME>` | | Required for each automation that runs. The `whsec_` signing secret of its event destination. `<NAME>` is the automation's name in upper case with underscores, such as `MASSDRIVER_SIGNING_SECRET_STASH_SYNC`. Its `signing_secret_env` setting names another variable. |
 | `MASSDRIVER_ORGANIZATION_ID` | | Your organization's identifier. Required by automations that call the API. |
 | `MASSDRIVER_API_KEY` | | An `md_` access token of a service account. Required by automations that call the API. |
 | `MASSDRIVER_URL` | `https://api.massdriver.cloud` | The URL of your Massdriver installation. |

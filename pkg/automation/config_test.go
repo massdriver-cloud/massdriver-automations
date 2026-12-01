@@ -168,7 +168,7 @@ func TestIsSigningSecretEnv(t *testing.T) {
 	if _, err := SigningSecretFromEnv("CUSTOM_WHSEC"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CUSTOM_WHSEC", "MASSDRIVER_SIGNING_SECRET_DRIFT", SharedSigningSecretEnv} {
+	for _, name := range []string{"CUSTOM_WHSEC", "MASSDRIVER_SIGNING_SECRET_DRIFT"} {
 		if !IsSigningSecretEnv(name) {
 			t.Errorf("%s is not a signing secret", name)
 		}
