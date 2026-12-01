@@ -26,6 +26,7 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 
 	type result struct {
 		value any
+		color string
 		err   error
 	}
 	results := make([][]result, len(groups))
@@ -39,8 +40,8 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				v, err := evaluate(ctx, r, sources)
-				results[gi][ri] = result{v, err}
+				v, color, err := evaluate(ctx, r, sources)
+				results[gi][ri] = result{v, color, err}
 			}()
 		}
 	}
@@ -68,6 +69,9 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 				continue
 			}
 			fields[r.Target.Field] = res.value
+			if res.color != "" {
+				fields[colorField] = res.color
+			}
 		}
 		if len(fields) == 0 {
 			continue
@@ -87,15 +91,17 @@ func logQueryError(log *slog.Logger, err error, attrs ...any) {
 	log.Error("query failed", append(attrs, "err", err)...)
 }
 
-// evaluate returns a rule's value: its fixed value, or its query's number after scale, default, and text.
-func evaluate(ctx context.Context, r Rule, sources map[string]Source) (any, error) {
+// evaluate returns a rule's value, its fixed value or its query's number after scale, default, and text, and the
+// color of the text rule that applied.
+func evaluate(ctx context.Context, r Rule, sources map[string]Source) (any, string, error) {
 	if r.Value != nil {
-		return fixedValue(r)
+		v, err := fixedValue(r)
+		return v, "", err
 	}
 	q := r.query()
 	src, ok := sources[q.source()]
 	if !ok {
-		return nil, fmt.Errorf("%s is not set up", q.source())
+		return nil, "", fmt.Errorf("%s is not set up", q.source())
 	}
 	qctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
@@ -104,15 +110,16 @@ func evaluate(ctx context.Context, r Rule, sources map[string]Source) (any, erro
 		v, err = *r.Default, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if r.Scale != nil {
 		v *= *r.Scale
 	}
 	if r.Target.Field != "" && len(r.Text) == 0 {
-		return round(v), nil
+		return round(v), "", nil
 	}
-	return text(r.Text, v), nil
+	s, color := text(r.Text, v)
+	return s, color, nil
 }
 
 // fixedValue is a rule's `value`. A TEXT entry takes a scalar as text.
@@ -135,14 +142,14 @@ func fixedValue(r Rule) (any, error) {
 	return nil, errors.New("a fixed TEXT value must be a string or a number")
 }
 
-// text is the text of the first rule that applies to v, or v itself.
-func text(rules []TextRule, v float64) string {
+// text is the text and color of the first rule that applies to v, or v itself with no color.
+func text(rules []TextRule, v float64) (string, string) {
 	for _, t := range rules {
 		if t.Below == nil || v < *t.Below {
-			return t.Text
+			return t.Text, t.Color
 		}
 	}
-	return strconv.FormatFloat(round(v), 'f', -1, 64)
+	return strconv.FormatFloat(round(v), 'f', -1, 64), ""
 }
 
 // round keeps two decimal places, so noise below that does not count as a change.

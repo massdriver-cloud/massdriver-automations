@@ -69,10 +69,12 @@ type Rule struct {
 }
 
 // TextRule turns a number into text for a TEXT entry or a field. The first rule whose `below` is more than the number
-// applies. A rule without `below` applies to every number.
+// applies. A rule without `below` applies to every number. A color also writes the `color` field of the entry, so a
+// health dot can change color with the number.
 type TextRule struct {
 	Below *float64 `yaml:"below"`
 	Text  string   `yaml:"text"`
+	Color string   `yaml:"color"`
 }
 
 // Target is the stash entry that a rule writes: one scope, a key, and an optional field of a JSON value.
@@ -270,6 +272,9 @@ func (c *Config) Validate() error {
 			if other.Target.Field == r.Target.Field {
 				fail("%s.target.field %s is set by another rule for the same key", at, r.Target.Field)
 			}
+			if (r.hasColor() && other.Target.Field == colorField) || (other.hasColor() && r.Target.Field == colorField) {
+				fail("%s: text colors and a rule for the color field cannot both set the color", at)
+			}
 		}
 		if r.Target.Label != "" {
 			if g.label != "" && g.label != r.Target.Label {
@@ -316,7 +321,23 @@ func (r Rule) validate(c *Config) error {
 			return fmt.Errorf("text[%d]: only the last text rule can leave out below", i)
 		}
 	}
+	if r.hasColor() && (r.Target.Field == "" || r.Target.Field == colorField) {
+		return errors.New("a text color needs a target field other than color, such as state")
+	}
 	return nil
+}
+
+// colorField is the field that a text color writes.
+const colorField = "color"
+
+// hasColor is true when a text rule sets a color.
+func (r Rule) hasColor() bool {
+	for _, t := range r.Text {
+		if t.Color != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultFormat is JSON for a field or a fixed object, and TEXT otherwise.

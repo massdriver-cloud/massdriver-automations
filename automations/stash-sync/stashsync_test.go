@@ -326,6 +326,35 @@ rules:
 	}
 }
 
+func TestTextRulesSetTheHealthColor(t *testing.T) {
+	e := setup(t, `
+rules:
+  - target: {instance: billing-dev-app, key: md/v1/health, field: state}
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: UnHealthyHostCount, stat: Maximum}
+    text:
+      - {below: 1, text: Healthy}
+      - {below: 3, text: Running hot, color: amber}
+      - {text: Overloaded, color: "#b00020"}
+`)
+	var values []map[string]any
+	for _, n := range []float64{0, 2, 5} {
+		e.src.set("UnHealthyHostCount", n)
+		e.cycle(t)
+		e.clock = e.clock.Add(time.Minute)
+	}
+	for _, c := range e.api.calls() {
+		values = append(values, decode(t, c.Input["value"]))
+	}
+	want := []map[string]any{
+		{"state": "Healthy"},
+		{"state": "Running hot", "color": "amber"},
+		{"state": "Overloaded", "color": "#b00020"},
+	}
+	if !reflect.DeepEqual(values, want) {
+		t.Errorf("values = %v, want %v", values, want)
+	}
+}
+
 func TestWidgetValuesAreCheckedAgainstTheCatalog(t *testing.T) {
 	e := setup(t, `
 rules:
@@ -435,6 +464,14 @@ rules: [{target: {instance: a, key: k}, cloudwatch: {namespace: AWS/RDS}}]`,
 rules: [{target: {instance: a, key: k}, cloudwatch: {namespace: AWS/RDS, metric: CPUUtilization, period: 90s}}]`,
 		"text before the end without below": `
 rules: [{target: {instance: a, key: k}, cloudwatch: {alarm: x}, text: [{text: a}, {below: 1, text: b}]}]`,
+		"a color without a field": `
+rules: [{target: {instance: a, key: k}, cloudwatch: {alarm: x}, text: [{text: a, color: red}]}]`,
+		"a color and a color field": `
+rules:
+  - {target: {instance: a, key: k, field: state}, cloudwatch: {alarm: x}, text: [{text: a, color: red}]}
+  - {target: {instance: a, key: k, field: color}, value: blue}`,
+		"a color in a rule for the color field": `
+rules: [{target: {instance: a, key: k, field: color}, cloudwatch: {alarm: x}, text: [{text: a, color: red}]}]`,
 		"unknown preset": `
 presets: [{preset: aws-lambda, instance: a}]`,
 		"preset without its setting": `
@@ -581,7 +618,8 @@ prometheus: {url: http://prometheus:9090}
 	health := cfg.groups[2].rules[0]
 	var states []string
 	for _, v := range []float64{AlarmOK, AlarmInsufficientData, AlarmAlarm} {
-		states = append(states, text(health.Text, v))
+		state, _ := text(health.Text, v)
+		states = append(states, state)
 	}
 	if want := []string{"healthy", "degraded", "down"}; !reflect.DeepEqual(states, want) {
 		t.Errorf("alarm states = %v, want %v", states, want)
