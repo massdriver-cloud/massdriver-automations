@@ -91,7 +91,7 @@ rules:
     default: 0
     text:
       - {below: 1, text: healthy}
-      - {below: 2, text: degraded}
+      - {below: 2, text: Losing hosts, color: amber}
       - {text: down}
 
   # Any key, with a number scaled into a unit.

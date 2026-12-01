@@ -110,7 +110,7 @@ rules:
     default: 0
     text:
       - {below: 1, text: healthy}
-      - {below: 2, text: degraded}
+      - {below: 2, text: Losing hosts, color: amber}
       - {text: down}
 ```
 
@@ -129,7 +129,7 @@ rules:
 | `value` | | A fixed value: a string, number, list, or object. |
 | `scale` | | Multiplies the number, such as `1000` for seconds to milliseconds. |
 | `default` | | The number to use when the query has no data. |
-| `text` | | Turns the number into text: the first rule whose `below` is more than the number gives the text. A last rule without `below` matches every number. Without `text`, a TEXT entry gets the number as text, and a field gets the number. |
+| `text` | | Turns the number into text: the first rule whose `below` is more than the number gives the text. A last rule without `below` matches every number. Without `text`, a TEXT entry gets the number as text, and a field gets the number. A rule's `color` also sets the entry's `color` field, for example `amber` or `#b00020` for `md/v1/health`. Without a `color`, the entry has no color, and the dot takes its color from the state. |
 
 ### Simulate
 
