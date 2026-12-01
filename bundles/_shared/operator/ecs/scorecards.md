@@ -28,7 +28,7 @@ A check is unknown when the key it reads is missing, expired, or older than its 
 mass alpha stash get <instance>.md/v1/drift
 ```
 
-- **The key is missing:** the automation that writes it doesn't cover this instance. For example, drift writes `md/v1/drift` and log-results writes `md/v1/compliance/src`.
+- **The key is missing:** the automation that writes it doesn't cover this instance. For example, drift writes `md/v1/drift` and log-results writes `md/v1/compliance/src/checkov`.
 - **The key is old:** the automation that writes it stopped, or the check's `max_age` is shorter than that automation's schedule.
 
 ## Read what it wrote

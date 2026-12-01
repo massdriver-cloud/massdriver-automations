@@ -80,7 +80,7 @@ seconds.
 | Input | Reads |
 |---|---|
 | `stash: <key>` | The key on the instance. |
-| `stash: {key: <key>, scope: deployment}` | The key on the instance's latest provision, such as `md/v1/compliance/src`. |
+| `stash: {key: <key>, scope: deployment}` | The key on the instance's latest provision, such as `md/v1/compliance/src/checkov`. |
 | `stash: {key: <key>, scope: environment}` | The key on the instance's environment, such as `md/v1/oncall`. |
 | `stash: {key: <key>, scope: project}` | The key on the instance's project. |
 | `query: instance` | The instance: `id`, `status`, `deployedVersion`, `resolvedVersion`, `firingAlarmCount`, `effectiveAttributes`, `params`, `environment`, and `project`. |
@@ -96,7 +96,7 @@ Examples:
   pass: .status == "none"
   max_age: 7d
 - id: checkov-clean            # log-results counted no failed Checkov checks in the last provision
-  stash: {key: md/v1/compliance/src, scope: deployment}
+  stash: {key: md/v1/compliance/src/checkov, scope: deployment}
   pass: .failed == 0
 - id: recently-deployed        # deployed in the delivery window
   stash: md/v1/delivery
@@ -221,7 +221,7 @@ mass event destination create \
   --event-type 'instance.*' --event-type repo.published \
   --event-type 'group_membership.*' \
   --event-type stash_entry.set --event-type stash_entry.deleted \
-  --condition '(.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/drift", "md/v1/compliance/src", "md/v1/oncall"))'
+  --condition '(.type | startswith("stash_entry.") | not) or (.data.entity.key | IN("md/v1/drift", "md/v1/compliance/src/checkov", "md/v1/oncall"))'
 ```
 
 List in the condition the keys your checks read, so that other automations' frequent writes, such as stash-sync's
