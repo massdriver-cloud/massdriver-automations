@@ -180,6 +180,10 @@ func live(status string) bool {
 	return true
 }
 
+// neverDeployed reports whether an instance was never deployed. Scorecards never wrote anything for it, so whatever
+// its stash has was set by someone else.
+func neverDeployed(status string) bool { return status == "INITIALIZED" }
+
 // environmentID is an environment's ID from its project and its identifier in the project.
 func environmentID(project, env string) string {
 	if project == "" || env == "" {
@@ -274,7 +278,7 @@ func (s *Scorecards) queueInstances(ctx context.Context, f InstanceFilter) error
 	if err != nil {
 		return err
 	}
-	// An instance that is not deployed is queued too, so that what it had when it was is deleted.
+	// An instance that is not deployed is queued too, so that what scorecards wrote while it was is deleted.
 	for _, r := range refs {
 		if len(s.cfg.matching(r.EffectiveAttributes)) > 0 {
 			s.queue.add(jobInstance + r.ID)
@@ -297,9 +301,10 @@ func (s *Scorecards) instance(ctx context.Context, id string) error {
 	scope := Scope{Kind: "instance", ID: inst.ID}
 	cards := s.cfg.matching(inst.EffectiveAttributes)
 	if !live(inst.Status) {
-		// An instance that was decommissioned, or reset, keeps nothing that describes infrastructure it no longer
-		// has.
-		s.clear(ctx, scope, s.instanceKeys(nil))
+		// A decommissioned instance keeps nothing that describes infrastructure it no longer has.
+		if !neverDeployed(inst.Status) {
+			s.clear(ctx, scope, s.instanceKeys(nil))
+		}
 		s.queueRollups(inst.Environment.ID, inst.Environment.Project.ID)
 		log.Debug("instance skipped", "reason", "not_deployed")
 		return nil
@@ -476,13 +481,24 @@ func (s *Scorecards) rollups(ctx context.Context, scope Scope) error {
 	for i := range s.cfg.Scorecards {
 		sc := &s.cfg.Scorecards[i]
 		var scopes []Scope
+		// A scope where the scorecard matches no instance that was ever deployed never had a roll-up from
+		// scorecards, so it is left as it is.
+		deployedOnce := false
 		for _, r := range refs {
-			if live(r.Status) && sc.Match.Matches(r.EffectiveAttributes) {
+			if !sc.Match.Matches(r.EffectiveAttributes) {
+				continue
+			}
+			if !neverDeployed(r.Status) {
+				deployedOnce = true
+			}
+			if live(r.Status) {
 				scopes = append(scopes, Scope{Kind: "instance", ID: r.ID})
 			}
 		}
 		if len(scopes) == 0 {
-			s.clear(ctx, scope, []string{s.cfg.scorecardKey(sc.Name)})
+			if deployedOnce {
+				s.clear(ctx, scope, []string{s.cfg.scorecardKey(sc.Name)})
+			}
 			continue
 		}
 		entries, err := s.api.StashEntries(ctx, scopes, []string{s.cfg.scorecardKey(sc.Name)})
@@ -657,8 +673,8 @@ func (s *Scorecards) unmatchedKeys(cards []*ScorecardConfig) []string {
 	return keys
 }
 
-// clear deletes entries that scorecards wrote and that no longer apply. A failure is logged; the next event or
-// interval tries again.
+// clear deletes entries that scorecards wrote and that no longer apply. An entry with the same key that someone
+// else set is left. A failure is logged; the next event or interval tries again.
 func (s *Scorecards) clear(ctx context.Context, scope Scope, keys []string) {
 	if len(keys) == 0 {
 		return

@@ -139,8 +139,12 @@ project counts the instances it has that the scorecard scores.
   than one interval old. Entries have no TTL.
 - Before its first write of an entry, the automation reads it, so a restart does not rewrite every entry. Each
   interval reads every entry again, so an entry that someone deleted or changed is written again.
-- What no longer applies is deleted: the scores and facts of an instance that is decommissioned or not deployed,
-  a scorecard whose `match` the instance's attributes stopped meeting, and a roll-up with no scored instance left.
+- What no longer applies is deleted: the scores and facts of a decommissioned instance, a scorecard whose `match`
+  the instance's attributes stopped meeting, and a roll-up with no scored instance left.
+- Only entries that scorecards wrote are deleted: those whose value has `"tool": "scorecards"`. An entry that a
+  person or another automation set under the same key stays. Nothing is deleted on an instance that was never
+  deployed, or from a roll-up on an environment or project where the scorecard matches no instance that was ever
+  deployed: scorecards never wrote there.
 - A failed read leaves out the fact it was for, and the other facts and the scores are still written. A failed
   write is logged, and the next event or interval writes it again. Neither makes Massdriver send the event again.
 - The automation answers each event at once, and computes in the background. An instance named by many events
