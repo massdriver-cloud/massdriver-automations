@@ -5,7 +5,7 @@ widget keys under `md/v1/` then show on the canvas for everyone who can view the
 
 | Key | Stash | Format | Widget |
 |---|---|---|---|
-| `md/v1/health` | instance | TEXT, 1 to 64 characters | A dot on the instance. `healthy`, `ok`, and `up` are green; `degraded`, `warning`, and `recovering` are yellow; `down`, `failed`, and `error` are red. |
+| `md/v1/health` | instance | JSON `{state, color?}` | A dot on the instance, with `state` as its word, 1 to 64 characters. `color` is `green`, `amber`, `red`, `blue`, `purple`, `gray`, or a hex color such as `#7C3AED`. Without a color, `healthy`, `ok`, and `up` are green; `degraded`, `warning`, and `recovering` are amber; `down`, `failed`, and `error` are red; and other states are gray. |
 | `md/v1/usage` | instance | JSON `{value, max, label?}` | A bar on the instance. |
 | `md/v1/traffic` | instance | JSON `{rps, errors_5m, p95_ms?}` | Traffic on the lines that leave the instance. |
 | `md/v1/banner` | environment | JSON `{message, level?}` | A message across the top of the environment. `level` is `info`, `warning`, or `error`. |
@@ -84,7 +84,7 @@ presets:
 |---|---|---|---|
 | `aws-rds-connections` | `md/v1/usage` | `db_instance`, `max`, `label` (default `connections`) | `AWS/RDS` `DatabaseConnections`, average over 1 minute, against `max`. |
 | `aws-alb-traffic` | `md/v1/traffic` | `load_balancer`, `target_group` (optional) | `AWS/ApplicationELB`: `RequestCount` per second, `HTTPCode_Target_5XX_Count` over 5 minutes, and `TargetResponseTime` p95 in milliseconds. A period with no requests or errors counts as 0. |
-| `aws-alarm-health` | `md/v1/health` | `alarm` | A metric or composite alarm's state: `OK` is `healthy`, `INSUFFICIENT_DATA` is `degraded`, and `ALARM` is `down`. |
+| `aws-alarm-health` | `md/v1/health` | `alarm` | A metric or composite alarm's state as `state`: `OK` is `healthy`, `INSUFFICIENT_DATA` is `degraded`, and `ALARM` is `down`. |
 | `prometheus-traffic` | `md/v1/traffic` | `job` or `selector`, `requests_metric` (default `http_requests_total`), `code_label` (default `code`), `duration_metric` (default `http_request_duration_seconds`) | The request rate, the 5xx responses in 5 minutes, and the p95 of the duration histogram, over 5 minutes. |
 
 `load_balancer` and `target_group` are the `LoadBalancer` and `TargetGroup` dimensions, the end of each ARN, such
@@ -101,7 +101,7 @@ rules:
     prometheus: {query: sum(claims_queue_depth)}
   - target: {instance: billing-prod-claims, key: md/v1/usage, field: max}
     value: 5000
-  - target: {instance: billing-prod-app, key: md/v1/health}
+  - target: {instance: billing-prod-app, key: md/v1/health, field: state}
     cloudwatch:
       namespace: AWS/ApplicationELB
       metric: UnHealthyHostCount
@@ -129,7 +129,7 @@ rules:
 | `value` | | A fixed value: a string, number, list, or object. |
 | `scale` | | Multiplies the number, such as `1000` for seconds to milliseconds. |
 | `default` | | The number to use when the query has no data. |
-| `text` | | For a TEXT entry: the first rule whose `below` is more than the number gives the text. A last rule without `below` matches every number. Without `text`, the number is written as text. |
+| `text` | | Turns the number into text: the first rule whose `below` is more than the number gives the text. A last rule without `below` matches every number. Without `text`, a TEXT entry gets the number as text, and a field gets the number. |
 
 ### Simulate
 

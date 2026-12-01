@@ -109,7 +109,7 @@ func evaluate(ctx context.Context, r Rule, sources map[string]Source) (any, erro
 	if r.Scale != nil {
 		v *= *r.Scale
 	}
-	if r.Target.Field != "" {
+	if r.Target.Field != "" && len(r.Text) == 0 {
 		return round(v), nil
 	}
 	return text(r.Text, v), nil

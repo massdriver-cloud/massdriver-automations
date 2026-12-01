@@ -124,7 +124,7 @@ Times in the config are RFC 3339, such as `2026-12-06T10:00:00Z`.
 
 | Key | Scope | On the page |
 |---|---|---|
-| `md/v1/health` | instance | `healthy`, `ok`, and `up` add nothing. `degraded`, `warning`, and `recovering` show degraded performance. `down`, `failed`, and `error` show the impact of the instance, or major outage. |
+| `md/v1/health` | instance | The color decides: `red` shows the impact of the instance, or major outage, `amber` shows degraded performance, and every other color, hex colors too, adds nothing. Without a color, the state decides: `healthy`, `ok`, and `up` add nothing, `degraded`, `warning`, and `recovering` show degraded performance, and `down`, `failed`, and `error` show the impact of the instance, or major outage. A value without a state, such as text, changes nothing. |
 | `md/v1/banner` | environment | A notice with the environment title, on every page that has the environment. `info` and `warning` show as those levels, and `error` as critical. A banner changes no status. |
 
 The stash adds to the alarms. A row takes the worse of the two, so a firing alarm still shows when the health

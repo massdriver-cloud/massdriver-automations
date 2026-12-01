@@ -44,13 +44,21 @@
   {
     "key": "md/v1/health",
     "scope": "INSTANCE",
-    "format": "TEXT",
+    "format": "JSON",
     "schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "examples": ["healthy", "degraded", "down"]
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"type": "string", "minLength": 1, "maxLength": 64},
+        "color": {
+          "anyOf": [
+            {"enum": ["green", "amber", "red", "blue", "purple", "gray"]},
+            {"type": "string", "pattern": "^#[0-9a-fA-F]{6}(?![\\s\\S])"}
+          ]
+        }
+      }
     }
   },
   {

@@ -75,8 +75,8 @@ rules:
     # A fixed value: a string, a number, a list, or an object.
     value: 5000
 
-  # A TEXT entry from a number, with text rules. The first rule whose below is more than the number applies.
-  - target: {instance: billing-prod-app, key: md/v1/health}
+  # Text from a number, with text rules. The first rule whose below is more than the number applies.
+  - target: {instance: billing-prod-app, key: md/v1/health, field: state}
     cloudwatch:
       namespace: AWS/ApplicationELB
       metric: UnHealthyHostCount

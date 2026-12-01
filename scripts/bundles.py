@@ -865,9 +865,10 @@ def automations(k8s):
                 "components": arr("Rows", s("Row title"), "Empty covers the whole environment.", default=[]),
             }, required=["title", "starts_at", "ends_at", "environments"]), default=[]),
             "stash": obj("Stash", {
-                "health": b("Instance health", "Reads `md/v1/health` of each instance. `degraded` shows degraded "
-                            "performance, and `down` shows the row's impact. A firing alarm still wins over "
-                            "`healthy`. The service account needs `stash:view`."),
+                "health": b("Instance health", "Reads `md/v1/health` of each instance. The color `amber` or the "
+                            "state `degraded` shows degraded performance, and the color `red` or the state `down` "
+                            "shows the row's impact. A firing alarm still wins over `healthy`. The service account "
+                            "needs `stash:view`."),
                 "banners": b("Environment banners", "Shows `md/v1/banner` of each environment as a notice. The "
                              "service account needs `stash:view`."),
                 "min_level": choice("Lowest banner level", [("info", "Info"), ("warning", "Warning"),

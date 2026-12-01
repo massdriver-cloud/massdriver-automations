@@ -82,9 +82,35 @@ func parseBanner(value string) (message, level string, ok bool) {
 	return b.Message, b.Level, true
 }
 
+// parseHealth reads the JSON value of md/v1/health as the health word that gives the same status. A set color
+// decides, as it does for the dot in Massdriver: red is down, amber is degraded, and every other color is healthy.
+// Without a color, the state is the word. A value without a state shows nothing.
+func parseHealth(value string) (string, bool) {
+	var h struct {
+		State string `json:"state"`
+		Color string `json:"color"`
+	}
+	if json.Unmarshal([]byte(value), &h) != nil || strings.TrimSpace(h.State) == "" {
+		return "", false
+	}
+	switch h.Color {
+	case "":
+		return strings.ToLower(strings.TrimSpace(h.State)), true
+	case "red":
+		return "down", true
+	case "amber":
+		return "degraded", true
+	}
+	return "healthy", true
+}
+
 func newStashEntry(key, value string, setAt time.Time, expires *time.Time) stashEntry {
-	e := stashEntry{Value: strings.ToLower(strings.TrimSpace(value)), SetAt: setAt}
-	if key == bannerKey {
+	var e stashEntry
+	switch key {
+	case healthKey:
+		word, ok := parseHealth(value)
+		e = stashEntry{Value: word, SetAt: setAt, Deleted: !ok}
+	case bannerKey:
 		msg, level, ok := parseBanner(value)
 		e = stashEntry{Value: msg, Level: level, SetAt: setAt, Deleted: !ok}
 	}

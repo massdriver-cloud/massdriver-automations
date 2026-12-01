@@ -76,7 +76,7 @@ var presets = map[string]presetDef{
 		need: []string{"alarm"},
 		build: func(instance string, with map[string]string) ([]Rule, error) {
 			return []Rule{{
-				Target:     Target{Instance: instance, Key: "md/v1/health"},
+				Target:     field(Target{Instance: instance, Key: "md/v1/health"}, "state"),
 				CloudWatch: &CloudWatchQuery{Alarm: with["alarm"]},
 				Text: []TextRule{
 					{Below: ptr(float64(AlarmInsufficientData)), Text: "healthy"},

@@ -48,6 +48,10 @@ func sequence(ticks [][]Entry, scopeID, key string) []string {
 			case string:
 				v = d
 			case map[string]any:
+				if state, ok := d["state"].(string); ok {
+					v = state
+					break
+				}
 				v = d["level"].(string) + ": " + digits.ReplaceAllString(d["message"].(string), "N")
 			}
 			if len(out) == 0 || out[len(out)-1] != v {
@@ -307,7 +311,7 @@ func healthAt(ticks [][]Entry, id string) []string {
 	for _, entries := range ticks {
 		for _, e := range entries {
 			if e.Scope.ID == id && e.Key == "md/v1/health" {
-				out = append(out, e.Data.(string))
+				out = append(out, e.Data.(map[string]any)["state"].(string))
 			}
 		}
 	}
