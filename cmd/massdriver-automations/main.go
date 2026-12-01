@@ -8,7 +8,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -151,8 +150,7 @@ func start(ctx context.Context, log *slog.Logger, path string, names []string) (
 		if err != nil {
 			return nil, &startError{name, err}
 		}
-		env := cmp.Or(cfg.SigningSecretEnv, automation.DefaultSigningSecretEnv(name))
-		secret, err := automation.SigningSecretFromEnv(env)
+		secret, err := automation.SigningSecretFor(name, cfg.SigningSecretEnv)
 		if err != nil {
 			return nil, &startError{name, err}
 		}

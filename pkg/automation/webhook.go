@@ -23,6 +23,27 @@ func DefaultSigningSecretEnv(name string) string {
 	return "MASSDRIVER_SIGNING_SECRET_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
+// SharedSigningSecretEnv holds one signing secret for every automation that has no secret of its own. It trades
+// safety for ease: whoever holds it can sign events for every automation.
+const SharedSigningSecretEnv = "MASSDRIVER_SIGNING_SECRET"
+
+// SigningSecretFor returns the signing secret of the automation name. configured is its config's signing_secret_env,
+// or "". A configured variable must be set. Otherwise the automation's default variable wins over the shared one.
+func SigningSecretFor(name, configured string) ([]byte, error) {
+	if configured != "" {
+		return SigningSecretFromEnv(configured)
+	}
+	env := DefaultSigningSecretEnv(name)
+	switch {
+	case os.Getenv(env) != "":
+		return SigningSecretFromEnv(env)
+	case os.Getenv(SharedSigningSecretEnv) != "":
+		return SigningSecretFromEnv(SharedSigningSecretEnv)
+	default:
+		return nil, fmt.Errorf("missing required env vars: [%s or %s]", env, SharedSigningSecretEnv)
+	}
+}
+
 // signingSecretEnvs are the variables that SigningSecretFromEnv read, besides the default names.
 var signingSecretEnvs sync.Map
 

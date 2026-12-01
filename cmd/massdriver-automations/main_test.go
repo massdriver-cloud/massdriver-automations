@@ -78,7 +78,7 @@ func TestRunRefusesAnEmptyFile(t *testing.T) {
 func TestStartFailureNamesTheAutomation(t *testing.T) {
 	_, err := startTest(t, "rollback-on-failure:\n")
 	var se *startError
-	if !errors.As(err, &se) || se.name != "rollback-on-failure" || se.err.Error() != "missing required env vars: [MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE]" {
+	if !errors.As(err, &se) || se.name != "rollback-on-failure" || se.err.Error() != "missing required env vars: [MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE or MASSDRIVER_SIGNING_SECRET]" {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -87,4 +87,82 @@ func TestStartFailureNamesTheAutomation(t *testing.T) {
 	if !errors.As(err, &se) || se.name != "router" || !strings.Contains(err.Error(), "router: routes: at least one route is required") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+func secrets(mounts []automation.Mount) string {
+	var got []string
+	for _, m := range mounts {
+		got = append(got, m.Name+"="+string(m.SigningSecret))
+	}
+	return strings.Join(got, ",")
+}
+
+func TestSharedSigningSecret(t *testing.T) {
+	const file = "rollback-on-failure:\nautodeploy-downstream:\n"
+
+	t.Run("shared only", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET", whsec("shared"))
+		mounts, err := startTest(t, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := secrets(mounts); got != "rollback-on-failure=shared,autodeploy-downstream=shared" {
+			t.Fatalf("mounts = %s", got)
+		}
+	})
+
+	t.Run("per-automation only", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE", whsec("rollback"))
+		t.Setenv("AUTODEPLOY_WHSEC", whsec("autodeploy"))
+		mounts, err := startTest(t, "rollback-on-failure:\nautodeploy-downstream:\n  signing_secret_env: AUTODEPLOY_WHSEC\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := secrets(mounts); got != "rollback-on-failure=rollback,autodeploy-downstream=autodeploy" {
+			t.Fatalf("mounts = %s", got)
+		}
+	})
+
+	t.Run("both, per-automation wins", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET", whsec("shared"))
+		t.Setenv("MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE", whsec("rollback"))
+		mounts, err := startTest(t, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := secrets(mounts); got != "rollback-on-failure=rollback,autodeploy-downstream=shared" {
+			t.Fatalf("mounts = %s", got)
+		}
+	})
+
+	t.Run("both, signing_secret_env wins", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET", whsec("shared"))
+		t.Setenv("AUTODEPLOY_WHSEC", whsec("autodeploy"))
+		mounts, err := startTest(t, "autodeploy-downstream:\n  signing_secret_env: AUTODEPLOY_WHSEC\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := secrets(mounts); got != "autodeploy-downstream=autodeploy" {
+			t.Fatalf("mounts = %s", got)
+		}
+	})
+
+	// The operator named a variable, so a missing one is a mistake, not a reason to fall back.
+	t.Run("named variable missing does not fall back", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET", whsec("shared"))
+		_, err := startTest(t, "autodeploy-downstream:\n  signing_secret_env: AUTODEPLOY_WHSEC\n")
+		var se *startError
+		if !errors.As(err, &se) || se.name != "autodeploy-downstream" || se.err.Error() != "missing required env vars: [AUTODEPLOY_WHSEC]" {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("neither", func(t *testing.T) {
+		t.Setenv("MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE", whsec("rollback"))
+		_, err := startTest(t, file)
+		var se *startError
+		if !errors.As(err, &se) || se.name != "autodeploy-downstream" || se.err.Error() != "missing required env vars: [MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM or MASSDRIVER_SIGNING_SECRET]" {
+			t.Fatalf("err = %v", err)
+		}
+	})
 }
