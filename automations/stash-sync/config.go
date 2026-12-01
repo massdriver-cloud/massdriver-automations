@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itchyny/gojq"
 	"gopkg.in/yaml.v3"
 
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
@@ -29,21 +30,21 @@ const (
 	defaultSimulateInterval = 5 * time.Second
 )
 
+// CloudIDPlaceholder is replaced with a resource's cloud ID in CloudWatch dimension values and alarm names, and in
+// PromQL.
+const CloudIDPlaceholder = "{{cloud_id}}"
+
+// defaultStashQuery is the instance that produced the resource.
+const defaultStashQuery = ".instance.id"
+
 // Config is the config file of stash-sync.
 type Config struct {
 	Mode       string           `yaml:"mode"`
 	Interval   Duration         `yaml:"interval"`
 	CloudWatch CloudWatchConfig `yaml:"cloudwatch"`
 	Prometheus PrometheusConfig `yaml:"prometheus"`
-	Presets    []Preset         `yaml:"presets"`
-	Discover   []Discover       `yaml:"discover"`
-	Rules      []Rule           `yaml:"rules"`
+	Metrics    []Metric         `yaml:"metrics"`
 	Simulate   SimulateConfig   `yaml:"simulate"`
-
-	// groups are the rules and presets by stash entry, in config order. Validate builds them.
-	groups []*group
-	// static is groups as a grouping, which discovered rules are added to.
-	static *grouping
 }
 
 // CloudWatchConfig is the `cloudwatch` section.
@@ -60,15 +61,36 @@ type PrometheusConfig struct {
 	Timeout     Duration `yaml:"timeout"`
 }
 
-// Rule fills a stash entry, or one field of a JSON entry, from one query or a fixed value.
-type Rule struct {
-	Target     Target           `yaml:"target"`
-	CloudWatch *CloudWatchQuery `yaml:"cloudwatch"`
-	Prometheus *PrometheusQuery `yaml:"prometheus"`
-	Value      any              `yaml:"value"`
-	Scale      *float64         `yaml:"scale"`
-	Default    *float64         `yaml:"default"`
-	Text       []TextRule       `yaml:"text"`
+// Metric fills a stash entry, or one field of a JSON entry, for every resource of a resource type: from a
+// CloudWatch or Prometheus query that can hold the resource's cloud ID, or from a fixed value.
+type Metric struct {
+	ResourceType string           `yaml:"resource_type"`
+	CloudID      string           `yaml:"cloud_id"`
+	Stash        StashTarget      `yaml:"stash"`
+	Key          string           `yaml:"key"`
+	Field        string           `yaml:"field"`
+	Format       string           `yaml:"format"`
+	Label        string           `yaml:"label"`
+	CloudWatch   *CloudWatchQuery `yaml:"cloudwatch"`
+	Prometheus   *PrometheusQuery `yaml:"prometheus"`
+	Value        any              `yaml:"value"`
+	Scale        *float64         `yaml:"scale"`
+	Default      *float64         `yaml:"default"`
+	Text         []TextRule       `yaml:"text"`
+
+	cloudID    *gojq.Code
+	stashKind  string
+	stashQuery *gojq.Code
+	format     string
+}
+
+// StashTarget is a jq query on a resource for the entity whose stash a metric writes. At most one key is set.
+type StashTarget struct {
+	Project     string `yaml:"project"`
+	Environment string `yaml:"environment"`
+	Component   string `yaml:"component"`
+	Instance    string `yaml:"instance"`
+	Deployment  string `yaml:"deployment"`
 }
 
 // TextRule turns a number into text for a TEXT entry or a field. The first rule whose `below` is more than the number
@@ -80,19 +102,6 @@ type TextRule struct {
 	Color string   `yaml:"color"`
 }
 
-// Target is the stash entry that a rule writes: one scope, a key, and an optional field of a JSON value.
-type Target struct {
-	Project     string `yaml:"project"`
-	Environment string `yaml:"environment"`
-	Component   string `yaml:"component"`
-	Instance    string `yaml:"instance"`
-	Deployment  string `yaml:"deployment"`
-	Key         string `yaml:"key"`
-	Field       string `yaml:"field"`
-	Format      string `yaml:"format"`
-	Label       string `yaml:"label"`
-}
-
 // Scope is the entity that owns a stash.
 type Scope struct {
 	Kind string // project, environment, component, instance, or deployment
@@ -100,22 +109,6 @@ type Scope struct {
 }
 
 func (s Scope) String() string { return s.Kind + " " + s.ID }
-
-func (t Target) scope() (Scope, error) {
-	var set []Scope
-	for _, s := range []Scope{
-		{"project", t.Project}, {"environment", t.Environment}, {"component", t.Component},
-		{"instance", t.Instance}, {"deployment", t.Deployment},
-	} {
-		if s.ID != "" {
-			set = append(set, s)
-		}
-	}
-	if len(set) != 1 {
-		return Scope{}, errors.New("set exactly one of project, environment, component, instance, or deployment")
-	}
-	return set[0], nil
-}
 
 // Duration is a Go duration, such as 60s or 5m.
 type Duration time.Duration
@@ -132,19 +125,6 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,255}$`)
 
-// group is every rule that writes one stash entry.
-type group struct {
-	scope  Scope
-	key    string
-	format string
-	label  string
-	rules  []Rule
-	// whole is true when one rule writes the whole value, and false when each rule writes a field.
-	whole bool
-}
-
-func (g *group) id() string { return g.scope.Kind + "/" + g.scope.ID + "/" + g.key }
-
 // ParseConfig decodes and checks a config document.
 func ParseConfig(b []byte) (*Config, error) {
 	var c Config
@@ -157,7 +137,7 @@ func ParseConfig(b []byte) (*Config, error) {
 	return &c, nil
 }
 
-// Validate checks the config, fills its defaults, and groups the rules by stash entry.
+// Validate checks the config, fills its defaults, and compiles the jq queries of the metrics.
 func (c *Config) Validate() error {
 	var errs []error
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -188,185 +168,156 @@ func (c *Config) Validate() error {
 		if err := c.Simulate.validate(); err != nil {
 			errs = append(errs, err)
 		}
-		if len(c.Rules) > 0 || len(c.Presets) > 0 || len(c.Discover) > 0 {
-			fail("rules, presets, and discover are for mode sync; mode simulate writes only its scenario")
+		if len(c.Metrics) > 0 {
+			fail("metrics are for mode sync; mode simulate writes only its scenario")
 		}
 		return errors.Join(errs...)
 	}
+	if len(c.Metrics) == 0 && len(errs) == 0 {
+		fail("add at least one metric")
+	}
 
-	rules := make([]Rule, 0, len(c.Rules))
-	where := make([]string, 0, len(c.Rules))
-	for i, p := range c.Presets {
-		expanded, err := p.rules()
-		if err != nil {
-			fail("presets[%d]: %v", i, err)
+	// Metrics with the same resource type and stash query write to the same stash for every resource, so a
+	// conflict between them is certain. Other conflicts depend on the resources, which are skipped then.
+	together := map[string]*grouping{}
+	for i := range c.Metrics {
+		m := &c.Metrics[i]
+		at := fmt.Sprintf("metrics[%d]", i)
+		if err := m.validate(c); err != nil {
+			fail("%s: %v", at, err)
 			continue
 		}
-		for range expanded {
-			where = append(where, fmt.Sprintf("presets[%d]", i))
+		id := m.ResourceType + "\x00" + m.stashKind + "\x00" + m.stashSource()
+		if together[id] == nil {
+			together[id] = newGrouping()
 		}
-		rules = append(rules, expanded...)
-	}
-	for i := range c.Rules {
-		where = append(where, fmt.Sprintf("rules[%d]", i))
-	}
-	rules = append(rules, c.Rules...)
-	if len(rules) == 0 && len(c.Discover) == 0 && len(errs) == 0 {
-		fail("add at least one rule, preset, or discover entry")
-	}
-
-	c.static = newGrouping()
-	for i, r := range rules {
-		if err := c.static.add(c, r, where[i]); err != nil {
+		if err := together[id].add(rule{scope: Scope{Kind: m.stashKind}, metric: m}, at); err != nil {
 			errs = append(errs, err)
-		}
-	}
-	c.groups = c.static.groups
-	for i := range c.Discover {
-		if err := c.Discover[i].validate(c); err != nil {
-			fail("discover[%d]: %v", i, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// grouping is rules grouped by stash entry, in the order of their first rule.
-type grouping struct {
-	byID   map[string]*group
-	groups []*group
-}
-
-func newGrouping() *grouping { return &grouping{byID: map[string]*group{}} }
-
-// clone copies the grouping, so rules can be added to the copy and dropped together if one of them fails.
-func (gr *grouping) clone() *grouping {
-	out := &grouping{byID: make(map[string]*group, len(gr.byID)), groups: make([]*group, 0, len(gr.groups))}
-	for _, g := range gr.groups {
-		c := *g
-		c.rules = append([]Rule(nil), g.rules...)
-		out.byID[c.id()] = &c
-		out.groups = append(out.groups, &c)
+func (m *Metric) validate(c *Config) error {
+	if m.ResourceType == "" {
+		return errors.New("resource_type is required")
 	}
-	return out
-}
-
-// add checks a rule and adds it to the group of its stash entry. at names the rule in errors.
-func (gr *grouping) add(c *Config, r Rule, at string) error {
-	scope, err := r.Target.scope()
-	if err != nil {
-		return fmt.Errorf("%s.target: %w", at, err)
+	var err error
+	if m.stashKind, m.stashQuery, err = m.Stash.compile(); err != nil {
+		return err
 	}
-	if !keyPattern.MatchString(r.Target.Key) {
-		return fmt.Errorf("%s.target.key must be 1 to 255 letters, digits, and the characters _ . / -", at)
-	}
-	if err := r.validate(c); err != nil {
-		return fmt.Errorf("%s: %w", at, err)
-	}
-	format := strings.ToUpper(r.Target.Format)
-	if format == "" {
-		format = r.defaultFormat()
-	}
-	if format != FormatText && format != FormatJSON {
-		return fmt.Errorf("%s.target.format must be TEXT or JSON", at)
-	}
-	if format == FormatText && r.Target.Field != "" {
-		return fmt.Errorf("%s.target.field needs format JSON", at)
-	}
-	if format == FormatText && r.Target.Field == "" && r.defaultFormat() == FormatJSON {
-		return fmt.Errorf("%s.target: an object value needs format JSON", at)
-	}
-	if format == FormatJSON && r.Target.Field == "" && r.defaultFormat() != FormatJSON {
-		return fmt.Errorf("%s.target: a JSON entry without a field needs a fixed object value", at)
-	}
-
-	g := &group{scope: scope, key: r.Target.Key}
-	existing, ok := gr.byID[g.id()]
-	if ok {
-		g = existing
-	} else {
-		g.format = format
-		g.whole = r.Target.Field == ""
-	}
-	switch {
-	case g.format != format:
-		return fmt.Errorf("%s.target: every rule for one key must have the same format", at)
-	case g.whole || r.Target.Field == "":
-		if len(g.rules) > 0 {
-			return fmt.Errorf("%s.target: a rule without a field writes the whole value, so it must be the only rule for its key", at)
+	if m.CloudID != "" {
+		if m.cloudID, err = compileQuery(m.CloudID); err != nil {
+			return fmt.Errorf("cloud_id: %w", err)
 		}
 	}
-	var errs []error
-	for _, other := range g.rules {
-		if other.Target.Field == r.Target.Field {
-			errs = append(errs, fmt.Errorf("%s.target.field %s is set by another rule for the same key", at, r.Target.Field))
-		}
-		if (r.hasColor() && other.Target.Field == colorField) || (other.hasColor() && r.Target.Field == colorField) {
-			errs = append(errs, fmt.Errorf("%s: text colors and a rule for the color field cannot both set the color", at))
-		}
+	if !keyPattern.MatchString(m.Key) {
+		return errors.New("key must be 1 to 255 letters, digits, and the characters _ . / -")
 	}
-	if r.Target.Label != "" && g.label != "" && g.label != r.Target.Label {
-		errs = append(errs, fmt.Errorf("%s.target.label differs from another rule for the same key", at))
-	}
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	if r.Target.Label != "" {
-		g.label = r.Target.Label
-	}
-	if !ok {
-		gr.byID[g.id()] = g
-		gr.groups = append(gr.groups, g)
-	}
-	g.rules = append(g.rules, r)
-	return nil
-}
 
-func (r Rule) validate(c *Config) error {
 	n := 0
-	if r.CloudWatch != nil {
+	if m.CloudWatch != nil {
 		n++
-		if err := r.CloudWatch.validate(); err != nil {
+		if err := m.CloudWatch.validate(); err != nil {
 			return fmt.Errorf("cloudwatch: %w", err)
 		}
 	}
-	if r.Prometheus != nil {
+	if m.Prometheus != nil {
 		n++
-		if strings.TrimSpace(r.Prometheus.Query) == "" {
+		if strings.TrimSpace(m.Prometheus.Query) == "" {
 			return errors.New("prometheus.query is required")
 		}
 		if c.Prometheus.URL == "" {
-			return errors.New("a prometheus rule needs prometheus.url")
+			return errors.New("a prometheus metric needs prometheus.url")
 		}
 	}
-	if r.Value != nil {
+	if m.Value != nil {
 		n++
-		if r.Scale != nil || r.Default != nil || len(r.Text) > 0 {
+		if m.Scale != nil || m.Default != nil || len(m.Text) > 0 {
 			return errors.New("a fixed value takes no scale, default, or text")
 		}
 	}
 	if n != 1 {
 		return errors.New("set exactly one of cloudwatch, prometheus, or value")
 	}
-	for i, t := range r.Text {
+	if m.usesCloudID() && m.cloudID == nil {
+		return fmt.Errorf("the metric uses %s, so cloud_id is required", CloudIDPlaceholder)
+	}
+	for i, t := range m.Text {
 		if t.Text == "" {
 			return fmt.Errorf("text[%d].text is required", i)
 		}
-		if t.Below == nil && i != len(r.Text)-1 {
+		if t.Below == nil && i != len(m.Text)-1 {
 			return fmt.Errorf("text[%d]: only the last text rule can leave out below", i)
 		}
 	}
-	if r.hasColor() && (r.Target.Field == "" || r.Target.Field == colorField) {
-		return errors.New("a text color needs a target field other than color, such as state")
+	if m.hasColor() && (m.Field == "" || m.Field == colorField) {
+		return errors.New("a text color needs a field other than color, such as state")
 	}
+
+	format := strings.ToUpper(m.Format)
+	if format == "" {
+		format = m.defaultFormat()
+	}
+	switch {
+	case format != FormatText && format != FormatJSON:
+		return errors.New("format must be TEXT or JSON")
+	case format == FormatText && m.Field != "":
+		return errors.New("field needs format JSON")
+	case format == FormatText && m.defaultFormat() == FormatJSON:
+		return errors.New("an object value needs format JSON")
+	case format == FormatJSON && m.Field == "" && m.defaultFormat() != FormatJSON:
+		return errors.New("a JSON entry without a field needs a fixed object value")
+	}
+	m.format = format
 	return nil
+}
+
+// compile returns the kind of stash and its compiled query. With no key set, the stash is the instance that
+// produced the resource.
+func (s StashTarget) compile() (string, *gojq.Code, error) {
+	var kind, src string
+	n := 0
+	for _, k := range []struct{ kind, src string }{
+		{"project", s.Project}, {"environment", s.Environment}, {"component", s.Component},
+		{"instance", s.Instance}, {"deployment", s.Deployment},
+	} {
+		if k.src != "" {
+			kind, src = k.kind, k.src
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		kind, src = "instance", defaultStashQuery
+	case 1:
+	default:
+		return "", nil, errors.New("stash takes one of project, environment, component, instance, or deployment")
+	}
+	code, err := compileQuery(src)
+	if err != nil {
+		return "", nil, fmt.Errorf("stash.%s: %w", kind, err)
+	}
+	return kind, code, nil
+}
+
+// stashSource is the text of the stash query.
+func (m *Metric) stashSource() string {
+	for _, s := range []string{m.Stash.Project, m.Stash.Environment, m.Stash.Component, m.Stash.Instance,
+		m.Stash.Deployment} {
+		if s != "" {
+			return s
+		}
+	}
+	return defaultStashQuery
 }
 
 // colorField is the field that a text color writes.
 const colorField = "color"
 
 // hasColor is true when a text rule sets a color.
-func (r Rule) hasColor() bool {
-	for _, t := range r.Text {
+func (m *Metric) hasColor() bool {
+	for _, t := range m.Text {
 		if t.Color != "" {
 			return true
 		}
@@ -375,11 +326,11 @@ func (r Rule) hasColor() bool {
 }
 
 // defaultFormat is JSON for a field or a fixed object, and TEXT otherwise.
-func (r Rule) defaultFormat() string {
-	if r.Target.Field != "" {
+func (m *Metric) defaultFormat() string {
+	if m.Field != "" {
 		return FormatJSON
 	}
-	if _, ok := r.Value.(map[string]any); ok {
+	if _, ok := m.Value.(map[string]any); ok {
 		return FormatJSON
 	}
 	return FormatText

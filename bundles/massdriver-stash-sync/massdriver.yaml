@@ -71,11 +71,13 @@ params:
         secrets.'
       default: |
         interval: 60s
-        presets:
-          - preset: aws-alarm-health
-            instance: api-prod-database
-            with:
-              alarm: api-prod-database-cpu
+        metrics:
+          - resource_type: aws-rds-postgres
+            cloud_id: .payload.arn | split(":") | last
+            key: md/v1/health
+            field: state
+            cloudwatch: {alarm: "{{cloud_id}}-cpu"}
+            text: [{below: 1, text: healthy}, {below: 2, text: no data}, {text: down}]
     otel:
       type: object
       title: Tracing

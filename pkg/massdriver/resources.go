@@ -25,9 +25,22 @@ type Resource struct {
 	Attributes map[string]any `json:"attributes"`
 	// Instance is the instance that produced the resource. It is nil for an imported resource, and for one from a
 	// project the service account cannot view.
-	Instance *struct {
+	Instance *ResourceInstance `json:"instance"`
+}
+
+// ResourceInstance is the instance that produced a resource, with the identifiers of its environment, project, and
+// component.
+type ResourceInstance struct {
+	ID          string `json:"id"`
+	Environment *struct {
+		ID      string `json:"id"`
+		Project *struct {
+			ID string `json:"id"`
+		} `json:"project"`
+	} `json:"environment"`
+	Component *struct {
 		ID string `json:"id"`
-	} `json:"instance"`
+	} `json:"component"`
 }
 
 // ResourcesOfType lists every resource of a resource type, such as `aws-rds-postgres`, or `aws-rds-postgres@~1`

@@ -11,6 +11,15 @@ query Resources($org: ID!, $filter: ResourcesFilter, $cursor: Cursor) {
       attributes
       instance {
         id
+        environment {
+          id
+          project {
+            id
+          }
+        }
+        component {
+          id
+        }
       }
     }
   }

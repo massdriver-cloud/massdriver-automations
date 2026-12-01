@@ -65,10 +65,10 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 		for ri, r := range g.rules {
 			res := results[gi][ri]
 			if res.err != nil {
-				logQueryError(log, res.err, append(attrs, "field", r.Target.Field)...)
+				logQueryError(log, res.err, append(attrs, "field", r.metric.Field)...)
 				continue
 			}
-			fields[r.Target.Field] = res.value
+			fields[r.metric.Field] = res.value
 			if res.color != "" {
 				fields[colorField] = res.color
 			}
@@ -93,41 +93,41 @@ func logQueryError(log *slog.Logger, err error, attrs ...any) {
 
 // evaluate returns a rule's value, its fixed value or its query's number after scale, default, and text, and the
 // color of the text rule that applied.
-func evaluate(ctx context.Context, r Rule, sources map[string]Source) (any, string, error) {
-	if r.Value != nil {
-		v, err := fixedValue(r)
+func evaluate(ctx context.Context, r rule, sources map[string]Source) (any, string, error) {
+	m := r.metric
+	if r.query == nil {
+		v, err := fixedValue(m.Field != "", r.value)
 		return v, "", err
 	}
-	q := r.query()
-	src, ok := sources[q.source()]
+	src, ok := sources[r.query.source()]
 	if !ok {
-		return nil, "", fmt.Errorf("%s is not set up", q.source())
+		return nil, "", fmt.Errorf("%s is not set up", r.query.source())
 	}
 	qctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	v, err := src.Query(qctx, q)
-	if errors.Is(err, ErrNoData) && r.Default != nil {
-		v, err = *r.Default, nil
+	v, err := src.Query(qctx, r.query)
+	if errors.Is(err, ErrNoData) && m.Default != nil {
+		v, err = *m.Default, nil
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	if r.Scale != nil {
-		v *= *r.Scale
+	if m.Scale != nil {
+		v *= *m.Scale
 	}
-	if r.Target.Field != "" && len(r.Text) == 0 {
+	if m.Field != "" && len(m.Text) == 0 {
 		return round(v), "", nil
 	}
-	s, color := text(r.Text, v)
+	s, color := text(m.Text, v)
 	return s, color, nil
 }
 
-// fixedValue is a rule's `value`. A TEXT entry takes a scalar as text.
-func fixedValue(r Rule) (any, error) {
-	if r.Target.Field != "" {
-		return normalize(r.Value), nil
+// fixedValue is a metric's `value`, for a field or a whole entry. A TEXT entry takes a scalar as text.
+func fixedValue(field bool, value any) (any, error) {
+	if field {
+		return normalize(value), nil
 	}
-	switch v := r.Value.(type) {
+	switch v := value.(type) {
 	case map[string]any:
 		return normalize(v), nil
 	case string:

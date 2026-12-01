@@ -18,19 +18,85 @@ CloudWatch or Prometheus.
 
 In simulate mode, it writes changing values from a scenario, with no cloud access, for demos and tests.
 
+## Example
+
+Every instance that produces an `aws-rds-postgres` or `aws-alb` resource gets these widgets, in every environment.
+A new instance gets them within 5 minutes of its first deploy, with no change to the config.
+
+```yaml
+interval: 60s
+cloudwatch:
+  region: us-east-1
+
+metrics:
+  # A usage bar on each database: connections out of 200.
+  - resource_type: aws-rds-postgres@~1
+    cloud_id: .payload.arn | split(":") | last
+    key: md/v1/usage
+    field: value
+    cloudwatch:
+      namespace: AWS/RDS
+      metric: DatabaseConnections
+      dimensions: {DBInstanceIdentifier: "{{cloud_id}}"}
+  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: max, value: 200}
+  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: label, value: connections}
+
+  # A health dot on each database, from the alarm that its bundle names <database>-cpu.
+  - resource_type: aws-rds-postgres@~1
+    cloud_id: .payload.arn | split(":") | last
+    key: md/v1/health
+    field: state
+    cloudwatch: {alarm: "{{cloud_id}}-cpu"}
+    text:
+      - {below: 1, text: healthy}
+      - {below: 2, text: no data, color: gray}
+      - {text: down}
+
+  # Traffic on the lines out of each load balancer.
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: rps
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    scale: 0.0166667   # A sum over 60 seconds, per second.
+    default: 0         # A minute with no requests has no data point.
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: errors_5m
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    default: 0
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: p95_ms
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    scale: 1000        # Seconds to milliseconds.
+```
+
+For each metric, and each resource of its type:
+
+1. `cloud_id`, a [jq](https://jqlang.org) query on the resource, finds the name or ARN that the cloud knows it by.
+   `{{cloud_id}}` in the query is replaced with it.
+2. `stash` finds whose stash to write. Without it, that is the instance that produced the resource.
+3. The query runs each cycle, and its number goes in `field` of `key`. Metrics for the same key and stash make one
+   JSON value.
+
 ## How it writes
 
+- The resources of each resource type are listed at the first cycle, and again every 5 minutes. A list that fails
+  is logged, and the resources found before are kept.
 - Each cycle, the automation runs every query, builds the value of each entry, and writes the entries whose value
-  changed. Several rules can fill the fields of one JSON entry, which is written once.
+  changed. Several metrics can fill the fields of one JSON entry, which is written once.
 - An entry that does not change is written again in the second cycle after its last write.
-- Every write sets a TTL of three intervals. When the automation stops, its entries expire, and their widgets go
-  away.
+- Every write sets a TTL of three intervals. When the automation stops, or a resource goes away, its entries expire,
+  and their widgets go away.
 - Before it writes an `md/` key, the automation checks the value against the key's JSON Schema from
   `alphaWidgetCatalog`. A field that the schema says is an integer, such as `errors_5m`, is rounded. A value that
   does not match is logged and skipped. An `md/` key that is not in the catalog, such as the unversioned `md/health`,
   is skipped.
 - A query that fails is logged, and the other entries are still written. A JSON entry leaves out the fields whose
-  queries failed. A query with no data uses the rule's `default`, or is skipped.
+  queries failed. A query with no data uses the metric's `default`, or is skipped.
 - Values have at most two decimal places, so small changes do not cause a write.
 
 The automation keeps what it wrote in memory, and the bundles run one replica. A second replica is safe with sync
@@ -46,7 +112,7 @@ simulate mode, two replicas write different random values to the same entries.
 | `MASSDRIVER_API_KEY` | Required. An `md_` access token of a service account. |
 | `MASSDRIVER_URL` | The URL of your Massdriver installation. Default: `https://api.massdriver.cloud`. |
 | `CONFIG_FILE` | The config file. Default: `/etc/massdriver-automations/config.yaml`. |
-| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, ... | The [default AWS credential chain](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): keys, a profile, IRSA, or an ECS task role. Only CloudWatch rules and presets use it. |
+| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, ... | The [default AWS credential chain](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): keys, a profile, IRSA, or an ECS task role. Only CloudWatch metrics use it. |
 | The variables in `token_env` and `password_env` | The Prometheus bearer token or basic auth password. |
 
 `PORT`, `LOG_FORMAT`, and `LOG_LEVEL` are in the [common settings](../../README.md#common-settings).
@@ -56,106 +122,31 @@ stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
-| `mode` | `sync` | `sync` reads the sources. `simulate` writes values from a scenario. |
+| `mode` | `sync` | `sync` reads the metrics. `simulate` writes values from a scenario. |
 | `interval` | `60s` (`5s` in simulate mode) | How often a cycle runs. A Go duration, at least `1s`. |
 | `cloudwatch.region` | the credential chain's | The region of the metrics and alarms. |
-| `prometheus.url` | | The base URL of the Prometheus HTTP API, such as `http://prometheus:9090`. Required for Prometheus rules and presets. |
+| `prometheus.url` | | The base URL of the Prometheus HTTP API, such as `http://prometheus:9090`. Required for Prometheus metrics. |
 | `prometheus.token_env` | | The variable with a bearer token. |
 | `prometheus.username` | | A basic auth user. Ignored with a token. |
 | `prometheus.password_env` | | The variable with the basic auth password. |
 | `prometheus.timeout` | `10s` | How long one query can take. |
-| `presets[]` | | Common metrics. See [Presets](#presets). |
-| `discover[]` | | A preset for every resource of a resource type. See [Discover](#discover). |
-| `rules[]` | | Any entry. See [Rules](#rules). |
+| `metrics[]` | | Required in sync mode. See [Metrics](#metrics). |
 | `simulate` | | The scenario for simulate mode. See [Simulate](#simulate). |
 
-### Presets
+### Metrics
 
-A preset fills one widget key on one instance, with no queries to write. Its settings go in `with`.
-
-```yaml
-presets:
-  - preset: aws-alb-traffic
-    instance: billing-prod-app
-    with:
-      load_balancer: app/billing-prod-app/0123456789abcdef
-```
-
-| Preset | Key | `with` | Reads |
-|---|---|---|---|
-| `aws-rds-connections` | `md/v1/usage` | `db_instance`, `max`, `label` (default `connections`) | `AWS/RDS` `DatabaseConnections`, average over 1 minute, against `max`. |
-| `aws-alb-traffic` | `md/v1/traffic` | `load_balancer`, `target_group` (optional) | `AWS/ApplicationELB`: `RequestCount` per second, `HTTPCode_Target_5XX_Count` over 5 minutes, and `TargetResponseTime` p95 in milliseconds. A period with no requests or errors counts as 0. |
-| `aws-alarm-health` | `md/v1/health` | `alarm` | A metric or composite alarm's state as `state`: `OK` is `healthy`, `INSUFFICIENT_DATA` is `degraded`, and `ALARM` is `down`. |
-| `prometheus-traffic` | `md/v1/traffic` | `job` or `selector`, `requests_metric` (default `http_requests_total`), `code_label` (default `code`), `duration_metric` (default `http_request_duration_seconds`) | The request rate, the 5xx responses in 5 minutes, and the p95 of the duration histogram, over 5 minutes. |
-
-`load_balancer` and `target_group` are the `LoadBalancer` and `TargetGroup` dimensions, the end of each ARN, such
-as `app/name/0123456789abcdef`. `selector` is PromQL label matchers, such as `service="claims",namespace="billing"`.
-
-### Discover
-
-`discover` applies a preset to every resource of a resource type, so each instance that produces one gets its
-widgets with no change to the config. Each preset setting comes from `with`, or from a [jq](https://jqlang.org)
-query in `queries`.
-
-```yaml
-discover:
-  - resource_type: aws-rds-postgres
-    preset: aws-rds-connections
-    with:
-      max: "200"
-    queries:
-      db_instance: .payload.arn | split(":") | last
-```
+A metric fills one stash entry, or one field of a JSON entry, for every resource of a resource type. It has exactly
+one of `cloudwatch`, `prometheus`, or `value`.
 
 | Key | Default | |
 |---|---|---|
 | `resource_type` | | Required. A resource type, such as `aws-rds-postgres`. `aws-rds-postgres@~1` matches every `1.x` version. |
-| `preset` | | Required. One of the [presets](#presets). |
-| `instance` | `.instance.id` | A jq query for the instance whose stash the preset writes. The default is the instance that produced the resource. |
-| `with` | | Fixed preset settings. |
-| `queries` | | Preset settings from jq queries, such as `db_instance: .payload.db_instance_id`. |
-
-A query reads the resource as `{id, name, field, payload, attributes, instance: {id}}`. `payload` is the resource's
-data, with fields that its type marks sensitive masked. `instance` is null for an imported resource. A query's
-first result is used, and must be a string or a number.
-
-- The resources are listed at the first cycle, and again every 5 minutes. A list that fails is logged, and the
-  resources found before are kept.
-- A resource whose query has no result, such as an imported resource with the default `instance`, is skipped.
-- A resource whose preset writes a field that a rule, a preset, or another resource also writes is logged and
-  skipped. The rules and presets in the config win.
-
-### Rules
-
-A rule writes one entry, or one field of a JSON entry. It has a `target` and exactly one of `cloudwatch`,
-`prometheus`, or `value`.
-
-```yaml
-rules:
-  - target: {instance: billing-prod-claims, key: md/v1/usage, field: value}
-    prometheus: {query: sum(claims_queue_depth)}
-  - target: {instance: billing-prod-claims, key: md/v1/usage, field: max}
-    value: 5000
-  - target: {instance: billing-prod-app, key: md/v1/health, field: state}
-    cloudwatch:
-      namespace: AWS/ApplicationELB
-      metric: UnHealthyHostCount
-      dimensions: {LoadBalancer: app/billing-prod-app/0123456789abcdef}
-      stat: Maximum
-    default: 0
-    text:
-      - {below: 1, text: healthy}
-      - {below: 2, text: Losing hosts, color: amber}
-      - {text: down}
-```
-
-| Key | Default | |
-|---|---|---|
-| `target.project`, `.environment`, `.component`, `.instance`, `.deployment` | | Exactly one: the stash to write. A deployment is its UUID; the others are identifiers, such as `billing-dev-app`. |
-| `target.key` | | Required. Letters, digits, and `_ . / -`, up to 255 characters. |
-| `target.field` | | A field of a JSON value. Rules for the same key with different fields make one value. Without a field, the rule writes the whole value, and must be the only rule for its key. |
-| `target.format` | `JSON` with a field or an object, `TEXT` otherwise | `TEXT` or `JSON`. |
-| `target.label` | | The entry's name in the Massdriver UI. |
+| `cloud_id` | | A jq query for the resource's cloud ID, such as `.payload.arn` or `.payload.name`. Required when the metric uses `{{cloud_id}}`. |
+| `stash.instance`, `.environment`, `.component`, `.project`, `.deployment` | `instance: .instance.id` | At most one: a jq query for the identifier of the stash to write. The default is the instance that produced the resource. |
+| `key` | | Required. Letters, digits, and `_ . / -`, up to 255 characters. |
+| `field` | | A field of a JSON value. Metrics for the same key and stash with different fields make one value. Without a field, the metric writes the whole value, and must be the only metric for its key. |
+| `format` | `JSON` with a field or an object, `TEXT` otherwise | `TEXT` or `JSON`. |
+| `label` | | The entry's name in the Massdriver UI. |
 | `cloudwatch.namespace`, `.metric`, `.dimensions` | | The metric. |
 | `cloudwatch.stat` | `Average` | `Average`, `Sum`, `Minimum`, `Maximum`, `SampleCount`, or a percentile, such as `p95`. |
 | `cloudwatch.period` | `60s` | Whole minutes, up to `24h`. The latest data point in the last three periods is used. |
@@ -165,6 +156,46 @@ rules:
 | `scale` | | Multiplies the number, such as `1000` for seconds to milliseconds. |
 | `default` | | The number to use when the query has no data. |
 | `text` | | Turns the number into text: the first rule whose `below` is more than the number gives the text. A last rule without `below` matches every number. Without `text`, a TEXT entry gets the number as text, and a field gets the number. A rule's `color` also sets the entry's `color` field, for example `amber` or `#b00020` for `md/v1/health`. Without a `color`, the entry has no color, and the dot takes its color from the state. |
+
+`{{cloud_id}}` is replaced with the result of `cloud_id` in CloudWatch dimension values, `cloudwatch.alarm`,
+`prometheus.query`, and the strings of `value`. In PromQL, a cloud ID with a quote, a backslash, or a line break
+is skipped, so it cannot change the query.
+
+The jq queries read the resource as:
+
+```json
+{
+  "id": "billing-prod-ledger.database",
+  "name": "ledger",
+  "field": "database",
+  "payload": {"arn": "arn:aws:rds:us-east-1:111111111111:db:billing-prod-ledger"},
+  "attributes": {},
+  "instance": {
+    "id": "billing-prod-ledger",
+    "environment": {"id": "billing-prod", "project": {"id": "billing"}},
+    "component": {"id": "billing-ledger"}
+  }
+}
+```
+
+`payload` is the resource's data, with fields that its type marks sensitive masked. `instance` is null for an
+imported resource. A query's first result is used, and must be a string or a number.
+
+- A resource whose `cloud_id` or `stash` query has no result is skipped. An imported resource has no instance, so
+  the default `stash` skips it.
+- When two resources write the same field of the same entry, such as two databases of one instance, the first one
+  listed wins, and the other is logged and skipped.
+
+To write to the environment of each resource's instance, such as links in its header:
+
+```yaml
+  - resource_type: aws-alb@~1
+    stash: {environment: .instance.environment.id}
+    key: md/v1/links
+    value:
+      links:
+        - {label: Runbook, url: "https://wiki.example.com/runbook"}
+```
 
 ### Simulate
 
@@ -207,10 +238,10 @@ of Tendwell Health.
 The service account needs:
 
 - `stash:write` on the instances, environments, components and projects it writes to
-- With `discover`, `resource:view` on the resources of each resource type, and view access to the projects of the
-  instances that produced them. Without it, a resource's `instance` is null
+- `resource:view` on the resources of each resource type, and view access to the projects of the instances that
+  produced them. Without it, a resource's `instance` is null
 
-With CloudWatch rules or presets, the AWS credentials need `cloudwatch:GetMetricData` and, for alarms,
+With CloudWatch metrics, the AWS credentials need `cloudwatch:GetMetricData` and, for alarms,
 `cloudwatch:DescribeAlarms`. CloudWatch bills `GetMetricData` for each metric it returns.
 
 ## Event destination
@@ -243,7 +274,7 @@ docker run -p 8080:8080 \
 ## Limits
 
 - The stash API is alpha. Its names start with `alpha` and can change.
-- Each rule is one query each cycle, eight at a time. A query that takes longer than 30 seconds fails.
+- Each metric is one query for each resource each cycle, eight at a time. A query that takes longer than 30 seconds fails.
 - A CloudWatch metric is often a few minutes behind. The automation uses the latest data point in the last three
   periods.
 - The widget catalog is read once, at the first cycle that writes an `md/` key. After a change to the catalog,

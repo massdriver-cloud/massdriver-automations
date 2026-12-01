@@ -85,7 +85,7 @@ Massdriver identity token of that level. The `aws-ecs-cluster` type is an exampl
 - for cost-explorer, drift, freeze-guard, statuspage, and upgrade-train, an EFS file system and an access point for `STATE_DIR`,
   with a task role that can mount only that access point
 - for audit-archiver with an S3 bucket and no AWS key secrets, a task role that can write to the bucket
-- for stash-sync with CloudWatch rules or presets and no AWS key secrets, a task role that can call
+- for stash-sync with CloudWatch metrics and no AWS key secrets, a task role that can call
   `cloudwatch:GetMetricData` and `cloudwatch:DescribeAlarms`
 
 **Ingress > Host** defaults to `<automation>.<domain of the cluster's hosted zone>`. The listener needs a

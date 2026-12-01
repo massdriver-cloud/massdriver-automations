@@ -1,8 +1,8 @@
 name: massdriver-stash-sync-ecs
 description: Copies CloudWatch and Prometheus metrics into Massdriver stash entries on an interval, so widgets show health,
-  usage, traffic, and banners. In simulate mode it writes changing values from a scenario, for demos. CloudWatch rules
-  and presets use a task role that can read metrics and alarms, unless the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
-  secrets are set. Runs on Amazon ECS with Fargate, with an event destination that sends it only the events it uses.
+  usage, traffic, and banners. In simulate mode it writes changing values from a scenario, for demos. CloudWatch metrics
+  use a task role that can read metrics and alarms, unless the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets
+  are set. Runs on Amazon ECS with Fargate, with an event destination that sends it only the events it uses.
 source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-stash-sync-ecs
 version: 0.1.0
 steps:
@@ -115,11 +115,13 @@ params:
         secrets.'
       default: |
         interval: 60s
-        presets:
-          - preset: aws-alarm-health
-            instance: api-prod-database
-            with:
-              alarm: api-prod-database-cpu
+        metrics:
+          - resource_type: aws-rds-postgres
+            cloud_id: .payload.arn | split(":") | last
+            key: md/v1/health
+            field: state
+            cloudwatch: {alarm: "{{cloud_id}}-cpu"}
+            text: [{below: 1, text: healthy}, {below: 2, text: no data}, {text: down}]
     otel:
       type: object
       title: Tracing

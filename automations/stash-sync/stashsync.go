@@ -43,23 +43,12 @@ var Definition = automation.Definition{
 	},
 }
 
-// newSources sets up the sources that the rules use. CloudWatch uses the default AWS credential chain.
+// newSources sets up the sources that the metrics use. CloudWatch uses the default AWS credential chain.
 func newSources(cfg *Config) (map[string]Source, error) {
 	sources := map[string]Source{}
-	var rules []Rule
-	for _, g := range cfg.groups {
-		rules = append(rules, g.rules...)
-	}
-	for _, d := range cfg.Discover {
-		rules = append(rules, d.templates...)
-	}
-	for _, r := range rules {
-		q := r.query()
-		if q == nil || sources[q.source()] != nil {
-			continue
-		}
-		switch q.(type) {
-		case *CloudWatchQuery:
+	for _, m := range cfg.Metrics {
+		switch {
+		case m.CloudWatch != nil && sources["cloudwatch"] == nil:
 			var opts []func(*awsconfig.LoadOptions) error
 			if cfg.CloudWatch.Region != "" {
 				opts = append(opts, awsconfig.WithRegion(cfg.CloudWatch.Region))
@@ -68,10 +57,10 @@ func newSources(cfg *Config) (map[string]Source, error) {
 			if err != nil {
 				return nil, err
 			}
-			sources[q.source()] = NewCloudWatch(awsCfg)
-		case *PrometheusQuery:
+			sources["cloudwatch"] = NewCloudWatch(awsCfg)
+		case m.Prometheus != nil && sources["prometheus"] == nil:
 			p := cfg.Prometheus
-			sources[q.source()] = NewPrometheus(p.URL, envOf(p.TokenEnv), p.Username, envOf(p.PasswordEnv),
+			sources["prometheus"] = NewPrometheus(p.URL, envOf(p.TokenEnv), p.Username, envOf(p.PasswordEnv),
 				automation.HTTPClient(time.Duration(p.Timeout)))
 		}
 	}
@@ -90,19 +79,19 @@ type Sync struct {
 	cfg       *Config
 	sources   map[string]Source
 	resources Resources
-	// groups are the config's groups and, with discover entries, a preset's rules for each resource.
-	groups     []*group
-	discovered time.Time
-	publisher  *publisher
-	sim        *simulator
-	now        func() time.Time
-	phase      string
+	// groups are the metrics' rules for the resources found at the last list, by stash entry.
+	groups    []*group
+	listed    time.Time
+	publisher *publisher
+	sim       *simulator
+	now       func() time.Time
+	phase     string
 }
 
-// New returns the automation. resources lists the resources of discover entries. now is the clock, and r drives
-// the simulator: nil seeds it from simulate.seed, or from the clock when the seed is 0.
+// New returns the automation. resources lists the resources of the metrics' resource types. now is the clock, and r
+// drives the simulator: nil seeds it from simulate.seed, or from the clock when the seed is 0.
 func New(cfg *Config, stash Stash, resources Resources, sources map[string]Source, now func() time.Time, r *rand.Rand) *Sync {
-	s := &Sync{cfg: cfg, sources: sources, resources: resources, groups: cfg.groups, now: now,
+	s := &Sync{cfg: cfg, sources: sources, resources: resources, now: now,
 		publisher: newPublisher(stash, time.Duration(cfg.Interval), now)}
 	if cfg.Mode == ModeSimulate {
 		if r == nil {
@@ -124,7 +113,7 @@ func (s *Sync) Handle(context.Context, automation.Event) error { return nil }
 func (s *Sync) Run(ctx context.Context) {
 	log := slog.Default()
 	log.Info("stash sync started", "mode", s.cfg.Mode, "interval", time.Duration(s.cfg.Interval).String(),
-		"entries", len(s.cfg.groups), "discover", len(s.cfg.Discover))
+		"metrics", len(s.cfg.Metrics))
 	t := time.NewTicker(time.Duration(s.cfg.Interval))
 	defer t.Stop()
 	for {
@@ -159,7 +148,7 @@ func (s *Sync) Cycle(ctx context.Context) bool {
 		}
 		entries = simEntries
 	} else {
-		s.discover(ctx)
+		s.listResources(ctx)
 		rctx, cancel := context.WithTimeout(ctx, budget)
 		entries = readings(rctx, s.groups, s.sources)
 		cancel()
@@ -177,22 +166,22 @@ func (s *Sync) Cycle(ctx context.Context) bool {
 	return false
 }
 
-// discover lists the resources of the discover entries again, at most once every discoverEvery. After a list that
-// fails, it keeps the resources it found before and tries again at the next cycle.
-func (s *Sync) discover(ctx context.Context) {
-	if len(s.cfg.Discover) == 0 || (!s.discovered.IsZero() && s.now().Sub(s.discovered) < discoverEvery) {
+// listResources lists the resources of the metrics' resource types again, at most once every listEvery. After a
+// list that fails, it keeps the resources it found before and tries again at the next cycle.
+func (s *Sync) listResources(ctx context.Context) {
+	if !s.listed.IsZero() && s.now().Sub(s.listed) < listEvery {
 		return
 	}
-	dctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	lctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	groups, err := discover(dctx, s.cfg, s.resources)
+	groups, err := resolve(lctx, s.cfg, s.resources)
 	if err != nil {
-		automation.Logger(ctx).Error("resource discovery failed", "err", err)
+		automation.Logger(ctx).Error("resource list failed", "err", err)
 		return
 	}
 	if len(groups) != len(s.groups) {
-		automation.Logger(ctx).Info("resources discovered", "entries", len(groups))
+		automation.Logger(ctx).Info("resources listed", "entries", len(groups))
 	}
 	s.groups = groups
-	s.discovered = s.now()
+	s.listed = s.now()
 }

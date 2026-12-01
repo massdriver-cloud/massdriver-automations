@@ -1,11 +1,10 @@
 locals {
-  # Rules and scenarios are free-form, so the form holds the YAML of the config file.
+  # Metrics and scenarios are free-form, so the form holds the YAML of the config file.
   config   = try(yamldecode(var.config), {})
   mode     = try(coalesce(local.config.mode), "sync")
   aws_keys = lookup(local.secrets, "AWS_ACCESS_KEY_ID", "") != ""
   uses_cloudwatch = local.mode == "sync" && (
-    anytrue([for r in try(coalesce(local.config.rules), []) : try(r.cloudwatch, null) != null]) ||
-    anytrue([for p in try(coalesce(local.config.presets), []) : startswith(try(p.preset, ""), "aws-")])
+    anytrue([for m in try(coalesce(local.config.metrics), []) : try(m.cloudwatch, null) != null])
   )
 
   automation = {

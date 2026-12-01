@@ -770,7 +770,7 @@ def automations(k8s):
 
     # ---------------------------------------------------------------- stash-sync
     aws_creds = ("The `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets hold the AWS keys for CloudWatch."
-                 if k8s else "CloudWatch rules and presets use a task role that can read metrics and alarms, unless "
+                 if k8s else "CloudWatch metrics use a task role that can read metrics and alarms, unless "
                  "the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets are set.")
     out["stash-sync"] = dict(
         title="Stash sync",
@@ -780,8 +780,10 @@ def automations(k8s):
         config=s("Settings (YAML)", f"The YAML config of stash-sync. See the [stash-sync README]"
                  f"({README.format('stash-sync')}). Set `prometheus.token_env: PROMETHEUS_TOKEN` or "
                  "`prometheus.password_env: PROMETHEUS_PASSWORD` to use the Prometheus secrets.",
-                 default="interval: 60s\npresets:\n  - preset: aws-alarm-health\n    instance: api-prod-database\n"
-                         "    with:\n      alarm: api-prod-database-cpu\n"),
+                 default="interval: 60s\nmetrics:\n  - resource_type: aws-rds-postgres\n"
+                         "    cloud_id: .payload.arn | split(\":\") | last\n    key: md/v1/health\n    field: state\n"
+                         "    cloudwatch: {alarm: \"{{cloud_id}}-cpu\"}\n"
+                         "    text: [{below: 1, text: healthy}, {below: 2, text: no data}, {text: down}]\n"),
         extra={},
         ui=None,
         config_ui={"ui:widget": "textarea", "ui:options": {"rows": 16}},

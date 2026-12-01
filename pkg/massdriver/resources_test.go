@@ -12,7 +12,7 @@ func TestResourcesOfTypeReadsEveryPage(t *testing.T) {
 	var filters, nexts []any
 	pages := []string{
 		`{"data":{"resources":{"cursor":{"next":"p2"},"items":[
-			{"id":"db.database","name":"db","field":"database","payload":"{\"arn\":\"arn:1\"}","attributes":{},"instance":{"id":"db"}}]}}}`,
+			{"id":"db.database","name":"db","field":"database","payload":"{\"arn\":\"arn:1\"}","attributes":{},"instance":{"id":"db","environment":{"id":"prod","project":{"id":"billing"}},"component":{"id":"billing-db"}}}]}}}`,
 		`{"data":{"resources":{"cursor":{"next":null},"items":[
 			{"id":"imported","name":"old","field":null,"payload":{"arn":"arn:2"},"attributes":null,"instance":null}]}}}`,
 	}
@@ -33,6 +33,7 @@ func TestResourcesOfTypeReadsEveryPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got[0].Payload["arn"] != "arn:1" || got[0].Instance.ID != "db" ||
+		got[0].Instance.Environment.Project.ID != "billing" || got[0].Instance.Component.ID != "billing-db" ||
 		got[1].Payload["arn"] != "arn:2" || got[1].Instance != nil || got[1].Attributes != nil {
 		t.Errorf("resources = %+v", got)
 	}

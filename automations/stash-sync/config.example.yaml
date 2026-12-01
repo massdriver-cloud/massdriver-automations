@@ -1,10 +1,9 @@
 # stash-sync config. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
-# For simulate mode, see examples/tendwell-health.
+# For simulate mode, see examples/telehealth.
 
-# sync (default): read the sources in the rules and presets. simulate: write values from a scenario, with no cloud
-# access.
+# sync (default): read the metrics. simulate: write values from a scenario, with no cloud access.
 mode: sync
-# How often to read the sources and write the entries that changed. Each write sets a TTL of three intervals, so
+# How often to read the metrics and write the entries that changed. Each write sets a TTL of three intervals, so
 # the entries of a sync that stops expire. A Go duration. Default: 60s (5s in simulate mode).
 interval: 60s
 
@@ -13,7 +12,7 @@ cloudwatch:
   region: us-east-1
 
 prometheus:
-  # The base URL of the Prometheus HTTP API. Required for prometheus rules and presets.
+  # The base URL of the Prometheus HTTP API. Required for prometheus metrics.
   url: http://prometheus.monitoring:9090
   # The environment variable with a bearer token. Optional.
   token_env: PROMETHEUS_TOKEN
@@ -23,105 +22,109 @@ prometheus:
   # How long one query can take. Default: 10s.
   timeout: 10s
 
-# Presets fill a widget key on one instance from a common metric, with no queries to write.
-presets:
-  # md/v1/usage: RDS DatabaseConnections against max.
-  - preset: aws-rds-connections
-    instance: billing-prod-ledger
-    with:
-      db_instance: billing-prod-ledger-pg   # The DBInstanceIdentifier.
-      max: "200"                            # The connection limit, for the bar.
-      label: connections                    # Optional. Default: connections.
-
-  # md/v1/traffic: ALB requests per second, target 5xx count in 5 minutes, and p95 target response time.
-  - preset: aws-alb-traffic
-    instance: billing-prod-app
-    with:
-      load_balancer: app/billing-prod-app/0123456789abcdef           # The LoadBalancer dimension.
-      target_group: targetgroup/billing-prod-app/0123456789abcdef    # Optional. The TargetGroup dimension.
-
-  # md/v1/health: a CloudWatch alarm's state. OK is healthy, INSUFFICIENT_DATA is degraded, and ALARM is down.
-  - preset: aws-alarm-health
-    instance: billing-prod-ledger
-    with:
-      alarm: billing-prod-ledger-cpu
-
-  # md/v1/traffic from Prometheus: request rate, 5xx count in 5 minutes, and p95 latency of an HTTP histogram.
-  - preset: prometheus-traffic
-    instance: billing-prod-claims
-    with:
-      job: claims                                        # Or selector: 'service="claims",namespace="billing"'.
-      requests_metric: http_requests_total               # Optional. A counter with a status code label.
-      code_label: code                                   # Optional. The status code label.
-      duration_metric: http_request_duration_seconds     # Optional. A histogram, without _bucket.
-
-# Discover applies a preset to every resource of a resource type, so a new instance gets its widgets with no change
-# to this file. The resources are listed again every 5 minutes. Each preset setting comes from `with`, or from a jq
-# query in `queries` on the resource: {id, name, field, payload, attributes, instance: {id}}.
-discover:
-  # md/v1/usage for every RDS database, with the DBInstanceIdentifier from the end of its ARN.
-  - resource_type: aws-rds-postgres        # A resource type, or a version range such as aws-rds-postgres@~1.
-    preset: aws-rds-connections
-    # The instance whose stash the preset writes. Optional. Default: .instance.id, the instance that produced the
-    # resource.
-    instance: .instance.id
-    with:
-      max: "200"
-    queries:
-      db_instance: .payload.arn | split(":") | last
-
-# Rules write any stash entry. Each rule has a target and exactly one of cloudwatch, prometheus, or value.
-rules:
-  # Several rules can fill the fields of one JSON entry. stash-sync writes the whole value once per cycle.
-  - target:
-      # Exactly one of project, environment, component, instance, or deployment (a UUID).
-      instance: billing-prod-claims
-      key: md/v1/usage
-      # A field of a JSON value. Leave it out to write the whole value.
-      field: value
-      # TEXT or JSON. Default: JSON with a field, TEXT without one. md/ keys must match the widget catalog.
-      format: JSON
-      # The entry's name in the Massdriver UI. Optional.
-      label: Queue depth
-    prometheus:
-      # A PromQL expression that returns a scalar or one series.
-      query: sum(claims_queue_depth)
-  - target: {instance: billing-prod-claims, key: md/v1/usage, field: max}
-    # A fixed value: a string, a number, a list, or an object.
-    value: 5000
-
-  # Text from a number, with text rules. The first rule whose below is more than the number applies.
-  - target: {instance: billing-prod-app, key: md/v1/health, field: state}
+# Each metric fills one stash entry, or one field of a JSON entry, for every resource of a resource type. The
+# resources are listed again every 5 minutes, so a new instance gets its widgets with no change to this file.
+# Metrics for the same key and stash make one JSON value, written once per cycle.
+metrics:
+  # md/v1/usage: database connections against a limit.
+  - # A resource type, or a version range such as aws-rds-postgres@~1 for every 1.x version.
+    resource_type: aws-rds-postgres@~1
+    # A jq query on the resource for its cloud ID, such as a name or ARN. {{cloud_id}} in a CloudWatch dimension
+    # value, an alarm name, PromQL, or a string of a fixed value is replaced with it. A resource with no result is
+    # skipped.
+    cloud_id: .payload.arn | split(":") | last
+    # The stash to write: one of project, environment, component, instance, or deployment, with a jq query for its
+    # identifier. Default: {instance: .instance.id}, the instance that produced the resource.
+    stash:
+      instance: .instance.id
+    # The stash key. md/ keys must match the widget catalog.
+    key: md/v1/usage
+    # A field of a JSON value. Leave it out to write the whole value.
+    field: value
     cloudwatch:
-      namespace: AWS/ApplicationELB
-      metric: UnHealthyHostCount
+      namespace: AWS/RDS
+      metric: DatabaseConnections
       dimensions:
-        LoadBalancer: app/billing-prod-app/0123456789abcdef
-        TargetGroup: targetgroup/billing-prod-app/0123456789abcdef
+        DBInstanceIdentifier: "{{cloud_id}}"
       # Average (default), Sum, Minimum, Maximum, SampleCount, or a percentile such as p95.
-      stat: Maximum
+      stat: Average
       # Whole minutes. Default: 60s.
       period: 60s
-    # Used when the query finds no data. Optional: without it, the entry is skipped.
+  # A fixed value: a string, a number, a list, or an object.
+  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: max, value: 200}
+  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: label, value: connections}
+
+  # md/v1/health from an alarm. Its state is a number: OK is 0, INSUFFICIENT_DATA is 1, and ALARM is 2.
+  - resource_type: aws-rds-postgres@~1
+    cloud_id: .payload.arn | split(":") | last
+    key: md/v1/health
+    field: state
+    cloudwatch:
+      alarm: "{{cloud_id}}-cpu"
+    # Text from a number. The first rule whose below is more than the number applies. A color also sets the
+    # entry's color field.
+    text:
+      - {below: 1, text: healthy}
+      - {below: 2, text: no data, color: gray}
+      - {text: down}
+
+  # md/v1/traffic for every load balancer: requests per second, 5xx responses in 5 minutes, and p95 latency.
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: rps
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    # Multiplies the number. A sum over 60 seconds, divided by 60, is per second.
+    scale: 0.0166667
+    # Used when the query has no data. CloudWatch has no data point for a minute with no requests.
+    default: 0
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: errors_5m
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    default: 0
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/traffic
+    field: p95_ms
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+    scale: 1000
+  - resource_type: aws-alb@~1
+    cloud_id: .payload.arn | split(":loadbalancer/") | last
+    key: md/v1/health
+    field: state
+    # The entry's name in the Massdriver UI. Optional.
+    label: Load balancer health
+    cloudwatch: {namespace: AWS/ApplicationELB, metric: UnHealthyHostCount, stat: Maximum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
     default: 0
     text:
       - {below: 1, text: healthy}
       - {below: 2, text: Losing hosts, color: amber}
       - {text: down}
 
-  # Any key, with a number scaled into a unit.
-  - target: {environment: billing-prod, key: billing.p99_ms}
-    cloudwatch:
-      namespace: AWS/ApplicationELB
-      metric: TargetResponseTime
-      dimensions: {LoadBalancer: app/billing-prod-app/0123456789abcdef}
-      stat: p99
-    # Multiplies the number. Seconds to milliseconds here.
-    scale: 1000
+  # md/v1/traffic from Prometheus. The query must return a scalar or one series.
+  - resource_type: kubernetes-service
+    cloud_id: .payload.name
+    key: md/v1/traffic
+    field: rps
+    prometheus:
+      query: sum(rate(http_requests_total{service="{{cloud_id}}"}[5m]))
+    default: 0
+  - resource_type: kubernetes-service
+    cloud_id: .payload.name
+    key: md/v1/traffic
+    field: errors_5m
+    prometheus:
+      query: sum(increase(http_requests_total{service="{{cloud_id}}",code=~"5.."}[5m]))
+    default: 0
 
-  # Links in the environment's header.
-  - target: {environment: billing-prod, key: md/v1/links}
+  # Links in the header of the environment of each load balancer's instance.
+  - resource_type: aws-alb@~1
+    stash:
+      environment: .instance.environment.id
+    key: md/v1/links
     value:
       links:
-        - {label: Runbook, url: "https://wiki.example.com/billing/runbook"}
-        - {label: Dashboard, url: "https://grafana.example.com/d/billing"}
+        - {label: Runbook, url: "https://wiki.example.com/runbook"}
+        - {label: Dashboard, url: "https://grafana.example.com/d/services"}
