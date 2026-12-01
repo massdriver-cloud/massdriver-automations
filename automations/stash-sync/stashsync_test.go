@@ -36,6 +36,10 @@ type fakeAPI struct {
 	sets        []setCall
 	catalogDown bool
 	reject      string
+	// resources are the items of the resources query, by resource type.
+	resources     map[string][]map[string]any
+	resourcesDown bool
+	resourceLists int
 }
 
 var opName = regexp.MustCompile(`(?:query|mutation) (\w+)`)
@@ -56,6 +60,20 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"data":{"alphaWidgetCatalog":` + string(catalogJSON) + `}}`))
+	case "Resources":
+		f.resourceLists++
+		if f.resourcesDown {
+			http.Error(w, "unavailable", http.StatusBadRequest)
+			return
+		}
+		rt := req.Variables["filter"].(map[string]any)["resourceType"].(map[string]any)["eq"].(string)
+		items := f.resources[rt]
+		if items == nil {
+			items = []map[string]any{}
+		}
+		b, _ := json.Marshal(map[string]any{"data": map[string]any{"resources": map[string]any{
+			"cursor": map[string]any{"next": nil}, "items": items}}})
+		_, _ = w.Write(b)
 	case "SetStashEntry":
 		if req.Variables["org"] != "tendwell-health" {
 			http.Error(w, "wrong org", http.StatusBadRequest)
@@ -130,7 +148,7 @@ func setup(t *testing.T, cfgYAML string) *env {
 	e := &env{api: api, src: &fakeSource{values: map[string]float64{}, errs: map[string]error{}}, clock: start}
 	client := &massdriver.Client{Endpoint: srv.URL, OrganizationID: "tendwell-health", APIKey: "md_test"}
 	sources := map[string]Source{"prometheus": e.src, "cloudwatch": e.src}
-	e.s = New(cfg, &GraphQLStash{API: client}, sources, func() time.Time { return e.clock }, nil)
+	e.s = New(cfg, &GraphQLStash{API: client}, client, sources, func() time.Time { return e.clock }, nil)
 	return e
 }
 
@@ -478,6 +496,24 @@ presets: [{preset: aws-lambda, instance: a}]`,
 presets: [{preset: aws-rds-connections, instance: a, with: {db_instance: db}}]`,
 		"preset with an unknown setting": `
 presets: [{preset: aws-alarm-health, instance: a, with: {alarm: x, region: y}}]`,
+		"discover without a resource type": `
+discover: [{preset: aws-alarm-health, queries: {alarm: .payload.alarm}}]`,
+		"discover with an unknown preset": `
+discover: [{resource_type: aws-rds, preset: aws-lambda}]`,
+		"discover without a preset setting": `
+discover: [{resource_type: aws-rds, preset: aws-alarm-health}]`,
+		"discover with an unknown setting": `
+discover: [{resource_type: aws-rds, preset: aws-alarm-health, queries: {alarm: .name, region: .name}}]`,
+		"discover with a bad query": `
+discover: [{resource_type: aws-rds, preset: aws-alarm-health, queries: {alarm: .payload[}}]`,
+		"discover with a setting in with and queries": `
+discover: [{resource_type: aws-rds, preset: aws-alarm-health, with: {alarm: x}, queries: {alarm: .name}}]`,
+		"discover with a prometheus preset and no url": `
+discover: [{resource_type: k8s-app, preset: prometheus-traffic, queries: {job: .name}}]`,
+		"simulate with discover": `
+mode: simulate
+simulate: {scenario: steady, roles: {instances: [a]}}
+discover: [{resource_type: aws-rds, preset: aws-alarm-health, queries: {alarm: .name}}]`,
 		"unknown mode": `
 mode: replay
 rules: [{target: {instance: a, key: k}, value: x}]`,
@@ -750,5 +786,111 @@ func TestHandleIgnoresEvents(t *testing.T) {
 	}
 	if n := len(e.api.calls()); n != 0 {
 		t.Errorf("writes = %d", n)
+	}
+}
+
+func TestDiscoverAppliesAPresetToEachResource(t *testing.T) {
+	e := setup(t, `
+discover:
+  - resource_type: aws-rds-postgres
+    preset: aws-rds-connections
+    with: {max: "100"}
+    queries:
+      db_instance: .payload.arn | split(":") | last
+  - resource_type: aws-rds-postgres
+    preset: aws-alarm-health
+    instance: .attributes.owner
+    queries: {alarm: '.payload.alarm // empty'}
+rules:
+  - {target: {instance: billing-dev-app, key: md/v1/health, field: state}, value: healthy}`)
+	e.api.resources = map[string][]map[string]any{"aws-rds-postgres": {
+		{"id": "billing-dev-ledger.database", "name": "ledger", "field": "database", "attributes": `{"owner":"billing-dev-ledger"}`,
+			"payload":  `{"arn":"arn:aws:rds:us-east-1:1:db:ledger-pg","alarm":"ledger-cpu"}`,
+			"instance": map[string]any{"id": "billing-dev-ledger"}},
+		// Imported: no instance, so the instance query has no value, and no alarm.
+		{"id": "imported-db", "name": "imported", "payload": map[string]any{"arn": "arn:aws:rds:us-east-1:1:db:old"},
+			"attributes": map[string]any{}, "instance": nil},
+	}}
+	e.src.set("DatabaseConnections", 42)
+	e.src.set("ledger-cpu", AlarmOK)
+	e.cycle(t)
+
+	got := map[string]map[string]any{}
+	for _, c := range e.api.calls() {
+		got[c.Scope["instance"].(string)+" "+c.Key] = decode(t, c.Input["value"])
+	}
+	want := map[string]map[string]any{
+		"billing-dev-ledger md/v1/usage":  {"value": 42.0, "max": 100.0, "label": "connections"},
+		"billing-dev-ledger md/v1/health": {"state": "healthy"},
+		"billing-dev-app md/v1/health":    {"state": "healthy"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("writes = %v\nwant %v", got, want)
+	}
+	if n := e.api.resourceLists; n != 1 {
+		t.Errorf("resource lists = %d, want 1 for one resource type", n)
+	}
+}
+
+func TestDiscoverListsAgainAfterAWhile(t *testing.T) {
+	e := setup(t, `
+discover:
+  - {resource_type: aws-alarm, preset: aws-alarm-health, queries: {alarm: .payload.name}}`)
+	e.src.set("a", AlarmOK)
+	e.src.set("b", AlarmAlarm)
+	alarm := func(instance, name string) map[string]any {
+		return map[string]any{"id": instance + ".alarm", "payload": map[string]any{"name": name},
+			"attributes": map[string]any{}, "instance": map[string]any{"id": instance}}
+	}
+	e.api.resources = map[string][]map[string]any{"aws-alarm": {alarm("one", "a")}}
+	e.cycle(t)
+	e.api.resources["aws-alarm"] = append(e.api.resources["aws-alarm"], alarm("two", "b"))
+	e.clock = e.clock.Add(time.Minute)
+	e.cycle(t)
+	writesTo := func(instance string) []setCall {
+		var out []setCall
+		for _, c := range e.api.calls() {
+			if c.Scope["instance"] == instance {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	if n := len(writesTo("two")); n != 0 {
+		t.Fatalf("writes to two before the next list = %d, want 0", n)
+	}
+
+	e.api.resourcesDown = true
+	e.clock = e.clock.Add(discoverEvery)
+	e.cycle(t)
+	if n := len(writesTo("two")); n != 0 {
+		t.Fatalf("writes to two after a failed list = %d, want 0", n)
+	}
+	if n := len(writesTo("one")); n != 2 {
+		t.Fatalf("writes to one = %d, want 2: a failed list keeps the resources found before", n)
+	}
+
+	e.api.resourcesDown = false
+	e.clock = e.clock.Add(time.Minute)
+	e.cycle(t)
+	two := writesTo("two")
+	if len(two) != 1 || decode(t, two[0].Input["value"])["state"] != "down" {
+		t.Errorf("writes to two = %+v", two)
+	}
+}
+
+func TestDiscoverSkipsAResourceThatConflictsWithARule(t *testing.T) {
+	e := setup(t, `
+discover:
+  - {resource_type: aws-alarm, preset: aws-alarm-health, queries: {alarm: .payload.name}}
+rules:
+  - {target: {instance: one, key: md/v1/health, field: state}, value: maintenance}`)
+	e.src.set("a", AlarmAlarm)
+	e.api.resources = map[string][]map[string]any{"aws-alarm": {{"id": "one.alarm", "payload": map[string]any{"name": "a"},
+		"attributes": map[string]any{}, "instance": map[string]any{"id": "one"}}}}
+	e.cycle(t)
+	calls := e.api.calls()
+	if len(calls) != 1 || decode(t, calls[0].Input["value"])["state"] != "maintenance" {
+		t.Errorf("writes = %+v", calls)
 	}
 }

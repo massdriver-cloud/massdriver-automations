@@ -1,0 +1,17 @@
+query Resources($org: ID!, $filter: ResourcesFilter, $cursor: Cursor) {
+  resources(organizationId: $org, filter: $filter, cursor: $cursor) {
+    cursor {
+      next
+    }
+    items {
+      id
+      name
+      field
+      payload
+      attributes
+      instance {
+        id
+      }
+    }
+  }
+}

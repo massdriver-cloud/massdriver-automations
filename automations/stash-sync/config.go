@@ -36,11 +36,14 @@ type Config struct {
 	CloudWatch CloudWatchConfig `yaml:"cloudwatch"`
 	Prometheus PrometheusConfig `yaml:"prometheus"`
 	Presets    []Preset         `yaml:"presets"`
+	Discover   []Discover       `yaml:"discover"`
 	Rules      []Rule           `yaml:"rules"`
 	Simulate   SimulateConfig   `yaml:"simulate"`
 
-	// groups are the rules by stash entry, in config order. Validate builds them.
+	// groups are the rules and presets by stash entry, in config order. Validate builds them.
 	groups []*group
+	// static is groups as a grouping, which discovered rules are added to.
+	static *grouping
 }
 
 // CloudWatchConfig is the `cloudwatch` section.
@@ -185,8 +188,8 @@ func (c *Config) Validate() error {
 		if err := c.Simulate.validate(); err != nil {
 			errs = append(errs, err)
 		}
-		if len(c.Rules) > 0 || len(c.Presets) > 0 {
-			fail("rules and presets are for mode sync; mode simulate writes only its scenario")
+		if len(c.Rules) > 0 || len(c.Presets) > 0 || len(c.Discover) > 0 {
+			fail("rules, presets, and discover are for mode sync; mode simulate writes only its scenario")
 		}
 		return errors.Join(errs...)
 	}
@@ -208,83 +211,114 @@ func (c *Config) Validate() error {
 		where = append(where, fmt.Sprintf("rules[%d]", i))
 	}
 	rules = append(rules, c.Rules...)
-	if len(rules) == 0 && len(errs) == 0 {
-		fail("add at least one rule or preset")
+	if len(rules) == 0 && len(c.Discover) == 0 && len(errs) == 0 {
+		fail("add at least one rule, preset, or discover entry")
 	}
 
-	byID := map[string]*group{}
+	c.static = newGrouping()
 	for i, r := range rules {
-		at := where[i]
-		scope, err := r.Target.scope()
-		if err != nil {
-			fail("%s.target: %v", at, err)
-			continue
+		if err := c.static.add(c, r, where[i]); err != nil {
+			errs = append(errs, err)
 		}
-		if !keyPattern.MatchString(r.Target.Key) {
-			fail("%s.target.key must be 1 to 255 letters, digits, and the characters _ . / -", at)
-			continue
+	}
+	c.groups = c.static.groups
+	for i := range c.Discover {
+		if err := c.Discover[i].validate(c); err != nil {
+			fail("discover[%d]: %v", i, err)
 		}
-		if err := r.validate(c); err != nil {
-			fail("%s: %v", at, err)
-			continue
-		}
-		format := strings.ToUpper(r.Target.Format)
-		if format == "" {
-			format = r.defaultFormat()
-		}
-		if format != FormatText && format != FormatJSON {
-			fail("%s.target.format must be TEXT or JSON", at)
-			continue
-		}
-		if format == FormatText && r.Target.Field != "" {
-			fail("%s.target.field needs format JSON", at)
-			continue
-		}
-		if format == FormatText && r.Target.Field == "" && r.defaultFormat() == FormatJSON {
-			fail("%s.target: an object value needs format JSON", at)
-			continue
-		}
-		if format == FormatJSON && r.Target.Field == "" && r.defaultFormat() != FormatJSON {
-			fail("%s.target: a JSON entry without a field needs a fixed object value", at)
-			continue
-		}
-
-		g := &group{scope: scope, key: r.Target.Key}
-		if existing, ok := byID[g.id()]; ok {
-			g = existing
-		} else {
-			g.format = format
-			g.whole = r.Target.Field == ""
-			byID[g.id()] = g
-			c.groups = append(c.groups, g)
-		}
-		switch {
-		case g.format != format:
-			fail("%s.target: every rule for one key must have the same format", at)
-			continue
-		case g.whole || r.Target.Field == "":
-			if len(g.rules) > 0 {
-				fail("%s.target: a rule without a field writes the whole value, so it must be the only rule for its key", at)
-				continue
-			}
-		}
-		for _, other := range g.rules {
-			if other.Target.Field == r.Target.Field {
-				fail("%s.target.field %s is set by another rule for the same key", at, r.Target.Field)
-			}
-			if (r.hasColor() && other.Target.Field == colorField) || (other.hasColor() && r.Target.Field == colorField) {
-				fail("%s: text colors and a rule for the color field cannot both set the color", at)
-			}
-		}
-		if r.Target.Label != "" {
-			if g.label != "" && g.label != r.Target.Label {
-				fail("%s.target.label differs from another rule for the same key", at)
-			}
-			g.label = r.Target.Label
-		}
-		g.rules = append(g.rules, r)
 	}
 	return errors.Join(errs...)
+}
+
+// grouping is rules grouped by stash entry, in the order of their first rule.
+type grouping struct {
+	byID   map[string]*group
+	groups []*group
+}
+
+func newGrouping() *grouping { return &grouping{byID: map[string]*group{}} }
+
+// clone copies the grouping, so rules can be added to the copy and dropped together if one of them fails.
+func (gr *grouping) clone() *grouping {
+	out := &grouping{byID: make(map[string]*group, len(gr.byID)), groups: make([]*group, 0, len(gr.groups))}
+	for _, g := range gr.groups {
+		c := *g
+		c.rules = append([]Rule(nil), g.rules...)
+		out.byID[c.id()] = &c
+		out.groups = append(out.groups, &c)
+	}
+	return out
+}
+
+// add checks a rule and adds it to the group of its stash entry. at names the rule in errors.
+func (gr *grouping) add(c *Config, r Rule, at string) error {
+	scope, err := r.Target.scope()
+	if err != nil {
+		return fmt.Errorf("%s.target: %w", at, err)
+	}
+	if !keyPattern.MatchString(r.Target.Key) {
+		return fmt.Errorf("%s.target.key must be 1 to 255 letters, digits, and the characters _ . / -", at)
+	}
+	if err := r.validate(c); err != nil {
+		return fmt.Errorf("%s: %w", at, err)
+	}
+	format := strings.ToUpper(r.Target.Format)
+	if format == "" {
+		format = r.defaultFormat()
+	}
+	if format != FormatText && format != FormatJSON {
+		return fmt.Errorf("%s.target.format must be TEXT or JSON", at)
+	}
+	if format == FormatText && r.Target.Field != "" {
+		return fmt.Errorf("%s.target.field needs format JSON", at)
+	}
+	if format == FormatText && r.Target.Field == "" && r.defaultFormat() == FormatJSON {
+		return fmt.Errorf("%s.target: an object value needs format JSON", at)
+	}
+	if format == FormatJSON && r.Target.Field == "" && r.defaultFormat() != FormatJSON {
+		return fmt.Errorf("%s.target: a JSON entry without a field needs a fixed object value", at)
+	}
+
+	g := &group{scope: scope, key: r.Target.Key}
+	existing, ok := gr.byID[g.id()]
+	if ok {
+		g = existing
+	} else {
+		g.format = format
+		g.whole = r.Target.Field == ""
+	}
+	switch {
+	case g.format != format:
+		return fmt.Errorf("%s.target: every rule for one key must have the same format", at)
+	case g.whole || r.Target.Field == "":
+		if len(g.rules) > 0 {
+			return fmt.Errorf("%s.target: a rule without a field writes the whole value, so it must be the only rule for its key", at)
+		}
+	}
+	var errs []error
+	for _, other := range g.rules {
+		if other.Target.Field == r.Target.Field {
+			errs = append(errs, fmt.Errorf("%s.target.field %s is set by another rule for the same key", at, r.Target.Field))
+		}
+		if (r.hasColor() && other.Target.Field == colorField) || (other.hasColor() && r.Target.Field == colorField) {
+			errs = append(errs, fmt.Errorf("%s: text colors and a rule for the color field cannot both set the color", at))
+		}
+	}
+	if r.Target.Label != "" && g.label != "" && g.label != r.Target.Label {
+		errs = append(errs, fmt.Errorf("%s.target.label differs from another rule for the same key", at))
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	if r.Target.Label != "" {
+		g.label = r.Target.Label
+	}
+	if !ok {
+		gr.byID[g.id()] = g
+		gr.groups = append(gr.groups, g)
+	}
+	g.rules = append(g.rules, r)
+	return nil
 }
 
 func (r Rule) validate(c *Config) error {

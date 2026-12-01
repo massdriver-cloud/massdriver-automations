@@ -55,6 +55,21 @@ presets:
       code_label: code                                   # Optional. The status code label.
       duration_metric: http_request_duration_seconds     # Optional. A histogram, without _bucket.
 
+# Discover applies a preset to every resource of a resource type, so a new instance gets its widgets with no change
+# to this file. The resources are listed again every 5 minutes. Each preset setting comes from `with`, or from a jq
+# query in `queries` on the resource: {id, name, field, payload, attributes, instance: {id}}.
+discover:
+  # md/v1/usage for every RDS database, with the DBInstanceIdentifier from the end of its ARN.
+  - resource_type: aws-rds-postgres        # A resource type, or a version range such as aws-rds-postgres@~1.
+    preset: aws-rds-connections
+    # The instance whose stash the preset writes. Optional. Default: .instance.id, the instance that produced the
+    # resource.
+    instance: .instance.id
+    with:
+      max: "200"
+    queries:
+      db_instance: .payload.arn | split(":") | last
+
 # Rules write any stash entry. Each rule has a target and exactly one of cloudwatch, prometheus, or value.
 rules:
   # Several rules can fill the fields of one JSON entry. stash-sync writes the whole value once per cycle.

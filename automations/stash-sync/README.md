@@ -65,6 +65,7 @@ stops the automation at start.
 | `prometheus.password_env` | | The variable with the basic auth password. |
 | `prometheus.timeout` | `10s` | How long one query can take. |
 | `presets[]` | | Common metrics. See [Presets](#presets). |
+| `discover[]` | | A preset for every resource of a resource type. See [Discover](#discover). |
 | `rules[]` | | Any entry. See [Rules](#rules). |
 | `simulate` | | The scenario for simulate mode. See [Simulate](#simulate). |
 
@@ -89,6 +90,40 @@ presets:
 
 `load_balancer` and `target_group` are the `LoadBalancer` and `TargetGroup` dimensions, the end of each ARN, such
 as `app/name/0123456789abcdef`. `selector` is PromQL label matchers, such as `service="claims",namespace="billing"`.
+
+### Discover
+
+`discover` applies a preset to every resource of a resource type, so each instance that produces one gets its
+widgets with no change to the config. Each preset setting comes from `with`, or from a [jq](https://jqlang.org)
+query in `queries`.
+
+```yaml
+discover:
+  - resource_type: aws-rds-postgres
+    preset: aws-rds-connections
+    with:
+      max: "200"
+    queries:
+      db_instance: .payload.arn | split(":") | last
+```
+
+| Key | Default | |
+|---|---|---|
+| `resource_type` | | Required. A resource type, such as `aws-rds-postgres`. `aws-rds-postgres@~1` matches every `1.x` version. |
+| `preset` | | Required. One of the [presets](#presets). |
+| `instance` | `.instance.id` | A jq query for the instance whose stash the preset writes. The default is the instance that produced the resource. |
+| `with` | | Fixed preset settings. |
+| `queries` | | Preset settings from jq queries, such as `db_instance: .payload.db_instance_id`. |
+
+A query reads the resource as `{id, name, field, payload, attributes, instance: {id}}`. `payload` is the resource's
+data, with fields that its type marks sensitive masked. `instance` is null for an imported resource. A query's
+first result is used, and must be a string or a number.
+
+- The resources are listed at the first cycle, and again every 5 minutes. A list that fails is logged, and the
+  resources found before are kept.
+- A resource whose query has no result, such as an imported resource with the default `instance`, is skipped.
+- A resource whose preset writes a field that a rule, a preset, or another resource also writes is logged and
+  skipped. The rules and presets in the config win.
 
 ### Rules
 
@@ -172,6 +207,8 @@ of Tendwell Health.
 The service account needs:
 
 - `stash:write` on the instances, environments, components and projects it writes to
+- With `discover`, `resource:view` on the resources of each resource type, and view access to the projects of the
+  instances that produced them. Without it, a resource's `instance` is null
 
 With CloudWatch rules or presets, the AWS credentials need `cloudwatch:GetMetricData` and, for alarms,
 `cloudwatch:DescribeAlarms`. CloudWatch bills `GetMetricData` for each metric it returns.
