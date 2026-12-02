@@ -7,19 +7,20 @@ need no code: page someone, post a message, call a cleanup endpoint, run a scrip
 ## Routes
 
 ```yaml
-engine: jq                      # or go; one engine for the whole file
-routes:
-  - name: page-on-prod-failure
-    events: [deployment.failed]
-    match:
-      md-environment: prod
-    when: '.data.metadata.deployment_action == "PROVISION"'
-    timeout: 5s
-    do:
-      - http:
-          url: https://events.pagerduty.com/v2/enqueue
-          body: '{routing_key: env.PAGERDUTY_ROUTING_KEY, event_action: "trigger", dedup_key: .id,
-                  payload: {summary: "\(.data.attributes["md-instance"]) failed", source: "massdriver", severity: "error"}}'
+router:
+  engine: jq                      # or go; one engine for the whole file
+  routes:
+    - name: page-on-prod-failure
+      events: [deployment.failed]
+      match:
+        md-environment: prod
+      when: '.data.metadata.deployment_action == "PROVISION"'
+      timeout: 5s
+      do:
+        - http:
+            url: https://events.pagerduty.com/v2/enqueue
+            body: '{routing_key: env.PAGERDUTY_ROUTING_KEY, event_action: "trigger", dedup_key: .id,
+                    payload: {summary: "\(.data.attributes["md-instance"]) failed", source: "massdriver", severity: "error"}}'
 ```
 
 | Field | |
@@ -180,28 +181,29 @@ place of `POST`, and scripts that check before they change.
 ### Clean up after a decommission (Go templates)
 
 ```yaml
-engine: go
-routes:
-  - name: release-dns
-    events: [deployment.completed, instance.deleted]
-    match:
-      md-environment: prod
-    when: '{{ or (eq .type "instance.deleted") (eq .data.metadata.deployment_action "DECOMMISSION") }}'
-    timeout: 5s
-    do:
-      - http:
-          method: DELETE
-          url: 'https://dns.example.com/records/{{ attr "md-instance" }}'
-          headers:
-            Authorization: 'Bearer {{ env "DNS_TOKEN" }}'
-          body: '{"instance": {{ json (attr "md-instance") }}, "event": {{ json .id }}}'
+router:
+  engine: go
+  routes:
+    - name: release-dns
+      events: [deployment.completed, instance.deleted]
+      match:
+        md-environment: prod
+      when: '{{ or (eq .type "instance.deleted") (eq .data.metadata.deployment_action "DECOMMISSION") }}'
+      timeout: 5s
+      do:
+        - http:
+            method: DELETE
+            url: 'https://dns.example.com/records/{{ attr "md-instance" }}'
+            headers:
+              Authorization: 'Bearer {{ env "DNS_TOKEN" }}'
+            body: '{"instance": {{ json (attr "md-instance") }}, "event": {{ json .id }}}'
 
-  - name: purge-environment-bucket
-    events: [environment.deleted]
-    async: true
-    timeout: 5m
-    do:
-      - exec: [/scripts/purge-bucket.py, '{{ .data.entity.identifier }}']
+    - name: purge-environment-bucket
+      events: [environment.deleted]
+      async: true
+      timeout: 5m
+      do:
+        - exec: [/scripts/purge-bucket.py, '{{ .data.entity.identifier }}']
 ```
 
 `or` stops at the first true value, so an `instance.deleted` event, which has no `deployment_action`, does not reach
@@ -210,60 +212,62 @@ the second `eq`.
 ### Page PagerDuty when a production deployment fails
 
 ```yaml
-routes:
-  - name: page-on-prod-failure
-    events: [deployment.failed]
-    match:
-      md-environment: prod
-    when: '.data.metadata.deployment_action == "PROVISION"'
-    timeout: 5s
-    do:
-      - http:
-          url: https://events.pagerduty.com/v2/enqueue
-          body: |
-            {
-              routing_key: env.PAGERDUTY_ROUTING_KEY,
-              event_action: "trigger",
-              dedup_key: .id,
-              payload: {
-                summary: "Deployment of \(.data.attributes["md-instance"]) failed",
-                source: .data.attributes["md-instance"],
-                severity: "error",
-                custom_details: {
-                  bundle: .data.attributes["md-bundle"],
-                  deployed_by: .data.entity.deployed_by_name,
-                  message: .data.entity.message
+router:
+  routes:
+    - name: page-on-prod-failure
+      events: [deployment.failed]
+      match:
+        md-environment: prod
+      when: '.data.metadata.deployment_action == "PROVISION"'
+      timeout: 5s
+      do:
+        - http:
+            url: https://events.pagerduty.com/v2/enqueue
+            body: |
+              {
+                routing_key: env.PAGERDUTY_ROUTING_KEY,
+                event_action: "trigger",
+                dedup_key: .id,
+                payload: {
+                  summary: "Deployment of \(.data.attributes["md-instance"]) failed",
+                  source: .data.attributes["md-instance"],
+                  severity: "error",
+                  custom_details: {
+                    bundle: .data.attributes["md-bundle"],
+                    deployed_by: .data.entity.deployed_by_name,
+                    message: .data.entity.message
+                  }
                 }
               }
-            }
 ```
 
 ### Post proposed deployments to Microsoft Teams
 
 ```yaml
-routes:
-  - name: teams-on-proposal
-    events: [deployment.proposed]
-    timeout: 5s
-    do:
-      - http:
-          url: '\(env.TEAMS_WEBHOOK_URL)'
-          body: |
-            {
-              type: "message",
-              attachments: [{
-                contentType: "application/vnd.microsoft.card.adaptive",
-                content: {
-                  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-                  type: "AdaptiveCard",
-                  version: "1.4",
-                  body: [
-                    {type: "TextBlock", weight: "Bolder", text: "\(.data.entity.deployed_by_name) proposed \(.data.entity.action) of \(.data.attributes["md-instance"])"},
-                    {type: "TextBlock", wrap: true, text: (.data.entity.message // "No message")}
-                  ]
-                }
-              }]
-            }
+router:
+  routes:
+    - name: teams-on-proposal
+      events: [deployment.proposed]
+      timeout: 5s
+      do:
+        - http:
+            url: '\(env.TEAMS_WEBHOOK_URL)'
+            body: |
+              {
+                type: "message",
+                attachments: [{
+                  contentType: "application/vnd.microsoft.card.adaptive",
+                  content: {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    type: "AdaptiveCard",
+                    version: "1.4",
+                    body: [
+                      {type: "TextBlock", weight: "Bolder", text: "\(.data.entity.deployed_by_name) proposed \(.data.entity.action) of \(.data.attributes["md-instance"])"},
+                      {type: "TextBlock", wrap: true, text: (.data.entity.message // "No message")}
+                    ]
+                  }
+                }]
+              }
 ```
 
 ### Plan each proposed production deployment
@@ -273,24 +277,25 @@ sees the changes before approving it. The plan uses the params of the proposed d
 service account needs `instance:plan` on the instance.
 
 ```yaml
-routes:
-  - name: plan-proposed-deployments
-    events: [deployment.proposed]
-    match:
-      md-environment: prod
-    when: '.data.metadata.deployment_action == "PROVISION"'
-    timeout: 5s
-    do:
-      - massdriver:
-          query: |
-            mutation PlanProposal($org: ID!, $id: UUID!) {
-              planDeployment(organizationId: $org, id: $id) {
-                successful
-                messages { field message }
-                result { id status }
+router:
+  routes:
+    - name: plan-proposed-deployments
+      events: [deployment.proposed]
+      match:
+        md-environment: prod
+      when: '.data.metadata.deployment_action == "PROVISION"'
+      timeout: 5s
+      do:
+        - massdriver:
+            query: |
+              mutation PlanProposal($org: ID!, $id: UUID!) {
+                planDeployment(organizationId: $org, id: $id) {
+                  successful
+                  messages { field message }
+                  result { id status }
+                }
               }
-            }
-          variables: '{id: .data.entity.id}'
+            variables: '{id: .data.entity.id}'
 ```
 
 ## Configuration

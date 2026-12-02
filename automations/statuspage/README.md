@@ -79,11 +79,12 @@ The config is the `statuspage` section of the [config file](../../README.md#conf
 stops the automation at start. The smallest config is:
 
 ```yaml
-pages:
-  - title: Acme
-    environments:
-      - id: api-prod
-        title: Production
+statuspage:
+  pages:
+    - title: Acme
+      environments:
+        - id: api-prod
+          title: Production
 ```
 
 | Key | Default | |

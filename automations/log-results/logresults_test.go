@@ -305,8 +305,15 @@ func TestReadmeConfigsAreValid(t *testing.T) {
 			continue
 		}
 		n++
-		if _, err := ParseConfig([]byte(m[1])); err != nil {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte(m[1]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var cfg Config
+		if err := automation.LoadConfigFile(path, "log-results", &cfg); err != nil {
 			t.Errorf("README block %d: %v\n%s", n, err, m[1])
+		} else if len(cfg.Rules) == 0 {
+			t.Errorf("README block %d: no rules under log-results\n%s", n, m[1])
 		}
 	}
 	if n < 3 {

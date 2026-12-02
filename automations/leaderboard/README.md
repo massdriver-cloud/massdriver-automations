@@ -89,21 +89,22 @@ The config is the `leaderboard` section of the [config file](../../README.md#con
 stops the automation at start.
 
 ```yaml
-interval: 15m
-routes:
-  - environments: [billing-prod, billing-staging]
-    title: Most merged this month
-    pull_requests:
-      repos: [tendwell-health/billing, tendwell-health/infra]
-      base: main
-      window: 720h
-  - environments: [sandbox-dev]
-    title: Demo leaderboard
-    static:
-      - name: Jo Park
-        handles: [github:jopark, slack:@jo]
-      - name: Lee Chen
-        email: lee@tendwell.example
+leaderboard:
+  interval: 15m
+  routes:
+    - environments: [billing-prod, billing-staging]
+      title: Most merged this month
+      pull_requests:
+        repos: [tendwell-health/billing, tendwell-health/infra]
+        base: main
+        window: 720h
+    - environments: [sandbox-dev]
+      title: Demo leaderboard
+      static:
+        - name: Jo Park
+          handles: [github:jopark, slack:@jo]
+        - name: Lee Chen
+          email: lee@tendwell.example
 ```
 
 | Key | Default | |

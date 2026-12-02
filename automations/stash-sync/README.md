@@ -24,54 +24,55 @@ Every instance that produces an `aws-rds-postgres` or `aws-alb` resource gets th
 A new instance gets them within 5 minutes of its first deploy, with no change to the config.
 
 ```yaml
-interval: 60s
-cloudwatch:
-  region: us-east-1
+stash-sync:
+  interval: 60s
+  cloudwatch:
+    region: us-east-1
 
-metrics:
-  # A usage bar on each database: connections out of 200.
-  - resource_type: aws-rds-postgres@~1
-    cloud_id: .payload.arn | split(":") | last
-    key: md/v1/usage
-    field: value
-    cloudwatch:
-      namespace: AWS/RDS
-      metric: DatabaseConnections
-      dimensions: {DBInstanceIdentifier: "{{cloud_id}}"}
-  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: max, value: 200}
-  - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: label, value: connections}
+  metrics:
+    # A usage bar on each database: connections out of 200.
+    - resource_type: aws-rds-postgres@~1
+      cloud_id: .payload.arn | split(":") | last
+      key: md/v1/usage
+      field: value
+      cloudwatch:
+        namespace: AWS/RDS
+        metric: DatabaseConnections
+        dimensions: {DBInstanceIdentifier: "{{cloud_id}}"}
+    - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: max, value: 200}
+    - {resource_type: aws-rds-postgres@~1, key: md/v1/usage, field: label, value: connections}
 
-  # A health dot on each database, from the alarm that its bundle names <database>-cpu.
-  - resource_type: aws-rds-postgres@~1
-    cloud_id: .payload.arn | split(":") | last
-    key: md/v1/health
-    field: state
-    cloudwatch: {alarm: "{{cloud_id}}-cpu"}
-    text:
-      - {below: 1, text: healthy}
-      - {below: 2, text: no data, color: gray}
-      - {text: down}
+    # A health dot on each database, from the alarm that its bundle names <database>-cpu.
+    - resource_type: aws-rds-postgres@~1
+      cloud_id: .payload.arn | split(":") | last
+      key: md/v1/health
+      field: state
+      cloudwatch: {alarm: "{{cloud_id}}-cpu"}
+      text:
+        - {below: 1, text: healthy}
+        - {below: 2, text: no data, color: gray}
+        - {text: down}
 
-  # Traffic on the lines out of each load balancer.
-  - resource_type: aws-alb@~1
-    cloud_id: .payload.arn | split(":loadbalancer/") | last
-    key: md/v1/traffic
-    field: rps
-    cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
-    scale: 0.0166667   # A sum over 60 seconds, per second.
-    default: 0         # A minute with no requests has no data point.
-  - resource_type: aws-alb@~1
-    cloud_id: .payload.arn | split(":loadbalancer/") | last
-    key: md/v1/traffic
-    field: errors_5m
-    cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
-    default: 0
-  - resource_type: aws-alb@~1
-    cloud_id: .payload.arn | split(":loadbalancer/") | last
-    key: md/v1/traffic
-    field: p95_ms
-    cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
-    scale: 1000        # Seconds to milliseconds.
+    # Traffic on the lines out of each load balancer.
+    - resource_type: aws-alb@~1
+      cloud_id: .payload.arn | split(":loadbalancer/") | last
+      key: md/v1/traffic
+      field: rps
+      cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+      scale: 0.0166667   # A sum over 60 seconds, per second.
+      default: 0         # A minute with no requests has no data point.
+    - resource_type: aws-alb@~1
+      cloud_id: .payload.arn | split(":loadbalancer/") | last
+      key: md/v1/traffic
+      field: errors_5m
+      cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+      default: 0
+    - resource_type: aws-alb@~1
+      cloud_id: .payload.arn | split(":loadbalancer/") | last
+      key: md/v1/traffic
+      field: p95_ms
+      cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
+      scale: 1000        # Seconds to milliseconds.
 ```
 
 For each metric, and each resource of its type:
@@ -200,16 +201,17 @@ To write to the environment of each resource's instance, such as links in its he
 ### Simulate
 
 ```yaml
-mode: simulate
-interval: 5s
-simulate:
-  scenario: postgres-cutover
-  duration: 3m
-  loop: true
-  roles:
-    environment: billing-dev
-    old_database: billing-dev-claims
-    new_database: billing-dev-ledger
+stash-sync:
+  mode: simulate
+  interval: 5s
+  simulate:
+    scenario: postgres-cutover
+    duration: 3m
+    loop: true
+    roles:
+      environment: billing-dev
+      old_database: billing-dev-claims
+      new_database: billing-dev-ledger
 ```
 
 | Key | Default | |

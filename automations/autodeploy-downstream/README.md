@@ -52,21 +52,22 @@ The service account needs `instance:deploy` on the downstream instances of `depl
 ## Rules
 
 ```yaml
-rules:
-  - name: staging-cascade
-    upstream:
-      md-environment: staging
-    downstream:
-      autodeploy: "true"
-      md-environment: staging
-    action: deploy
-  - name: prod-review
-    upstream:
-      md-environment: prod
-    downstream:
-      autodeploy: "true"
-      tier: [frontend, api]
-    action: propose
+autodeploy-downstream:
+  rules:
+    - name: staging-cascade
+      upstream:
+        md-environment: staging
+      downstream:
+        autodeploy: "true"
+        md-environment: staging
+      action: deploy
+    - name: prod-review
+      upstream:
+        md-environment: prod
+      downstream:
+        autodeploy: "true"
+        tier: [frontend, api]
+      action: propose
 ```
 
 | Field | | |

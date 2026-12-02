@@ -99,14 +99,15 @@ The config is the `pr-sync` section of the [config file](../../README.md#config-
 stops the automation at start.
 
 ```yaml
-interval: 2m
-key: github/prs
-label: Pull requests
-merged_window: 24h
-max_prs: 20
-projects:
-  - project: visits
-    repos: [tendwell-health/visits, tendwell-health/infra]
+pr-sync:
+  interval: 2m
+  key: github/prs
+  label: Pull requests
+  merged_window: 24h
+  max_prs: 20
+  projects:
+    - project: visits
+      repos: [tendwell-health/visits, tendwell-health/infra]
 ```
 
 | Key | Default | |

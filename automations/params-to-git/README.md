@@ -25,24 +25,25 @@ custom attributes. The first mapping that matches applies. An instance that no m
 Each key that a mapping leaves out comes from `defaults`.
 
 ```yaml
-defaults:
-  repo: acme/platform
-mappings:
-  - name: prod-needs-review
-    match:
-      md-environment: prod
-    strategy: pull_request
-    pull_request:
-      reviewers: [acme/platform-team]
-  - name: ecomm-own-repo
-    match:
-      md-project: ecomm
-    repo: acme/ecomm
-    root: deploy/massdriver
-  - name: skip-previews
-    match:
-      md-environment: [preview, sandbox]
-    skip: true
+params-to-git:
+  defaults:
+    repo: acme/platform
+  mappings:
+    - name: prod-needs-review
+      match:
+        md-environment: prod
+      strategy: pull_request
+      pull_request:
+        reviewers: [acme/platform-team]
+    - name: ecomm-own-repo
+      match:
+        md-project: ecomm
+      repo: acme/ecomm
+      root: deploy/massdriver
+    - name: skip-previews
+      match:
+        md-environment: [preview, sandbox]
+      skip: true
 ```
 
 `root` is the only part of the path you choose. The rest is fixed, so two instances never write one file and tools
@@ -74,8 +75,9 @@ the commit message, and the file. Secrets are masked or omitted as in the reposi
 holds only the blocks.
 
 ```yaml
-defaults:
-  strategy: stdout
+params-to-git:
+  defaults:
+    strategy: stdout
 ```
 
 ```text
@@ -102,10 +104,11 @@ prints every sync, even when the params did not change.
 has not changed, and deletes it on decommission with `on_decommission: delete`.
 
 ```yaml
-debug:
-  directory: /out
-defaults:
-  strategy: directory
+params-to-git:
+  debug:
+    directory: /out
+  defaults:
+    strategy: directory
 ```
 
 ```bash
@@ -126,13 +129,14 @@ Massdriver needs a public URL to send events to your computer. See [Run locally]
 A mapping can set its own strategy, so one project can print while the others push:
 
 ```yaml
-defaults:
-  repo: acme/platform
-mappings:
-  - name: try-lab
-    match:
-      md-project: lab
-    strategy: stdout
+params-to-git:
+  defaults:
+    repo: acme/platform
+  mappings:
+    - name: try-lab
+      match:
+        md-project: lab
+      strategy: stdout
 ```
 
 The GitHub token is required only when `defaults` or a mapping that is not skipped uses `push` or `pull_request`.

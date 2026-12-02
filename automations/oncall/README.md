@@ -76,21 +76,22 @@ The config is the `oncall` section of the [config file](../../README.md#config-f
 stops the automation at start.
 
 ```yaml
-interval: 2m
-routes:
-  - environments: [billing-prod, billing-staging]
-    title: Billing on call
-    pagerduty:
-      escalation_policies: [PD4E5F6]
-  - environments: [visits-prod]
-    incident_io:
-      schedules: [01HXYZPRIMARY000000000000]
-  - environments: [sandbox-dev]
-    title: Demo on call
-    static:
-      - name: Jo Park
-        email: jo@tendwell.example
-        handles: [slack:@jo]
+oncall:
+  interval: 2m
+  routes:
+    - environments: [billing-prod, billing-staging]
+      title: Billing on call
+      pagerduty:
+        escalation_policies: [PD4E5F6]
+    - environments: [visits-prod]
+      incident_io:
+        schedules: [01HXYZPRIMARY000000000000]
+    - environments: [sandbox-dev]
+      title: Demo on call
+      static:
+        - name: Jo Park
+          email: jo@tendwell.example
+          handles: [slack:@jo]
 ```
 
 | Key | Default | |
