@@ -36,11 +36,11 @@ The config is the `proposal-chatops` section of the [config file](../../README.m
 |---|---|---|
 | `slack.channel` | | Required. The channel name or ID for proposals. |
 | `slack.channel_attribute` | | An attribute key. When the instance has this attribute, its value names the channel instead of `slack.channel`. |
+| `slack.allowed_users` | | Slack user IDs that can click the buttons. Empty allows everybody in the channel. |
 
 > [!NOTE]
 > The key of `slack.channel_attribute`, such as `slack_channel`, is a custom attribute you create in your
 > organization. Massdriver doesn't define it; this automation reads it.
-| `slack.allowed_users` | | Slack user IDs that can click the buttons. Empty allows everybody in the channel. |
 
 The service account needs `instance:deploy` on the instances. Massdriver gates approval and rejection with that
 permission.

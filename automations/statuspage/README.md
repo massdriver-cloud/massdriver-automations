@@ -109,7 +109,7 @@ pages:
 | `announcements` | | Banners: `message`, `level` (`info`, `warning`, `critical`), `url`, `pages` (slugs), `starts_at`, `ends_at`. |
 | `maintenance` | | Windows: `title`, `description`, `starts_at`, `ends_at`, `environments` (ids), `components` (titles). |
 | `pages[].title` | | Required. |
-| `pages[].slug` | from the title | The path of the page. The first page is also at `/`. |
+| `pages[].slug` | from the title | The path of the page. The first page is also at `/statuspage/`. |
 | `pages[].description` | | Text under the header. |
 | `pages[].environments[].id` | | Required. The environment identifier, such as `api-prod`. |
 | `pages[].environments[].title` | | Required. The title that the page shows. |
