@@ -87,6 +87,15 @@ type Changes struct {
 	Add     int    `json:"add"`
 	Change  int    `json:"change"`
 	Destroy int    `json:"destroy"`
+	Replace int    `json:"replace,omitempty"`
+	// Resources has at most 50 entries.
+	Resources []ChangedResource `json:"resources,omitempty"`
+}
+
+// ChangedResource is one resource that a plan changes. Action is create, update, delete, or replace.
+type ChangedResource struct {
+	Address string `json:"address"`
+	Action  string `json:"action"`
 }
 
 // Drift is the value of drift: whether real infrastructure matches the config. Status is none, detected, or

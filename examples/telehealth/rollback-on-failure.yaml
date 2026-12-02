@@ -1,7 +1,8 @@
 rollback-on-failure:
-  # The apps opt in with autorollback=true on their components.
-  # A failed deploy of one goes back to its last good one, so a bad image doesn't
-  # leave Booking, Charting or Claims down while someone looks into it.
+  # The apps opt in with autorollback=auto on their components. A failed deploy of one goes back to its last good
+  # one, so a bad image doesn't leave Booking, Charting or Claims down while someone looks into it. A rollback
+  # whose plan deletes or replaces a resource waits for a person instead.
+  #
+  # autorollback is a custom attribute Tendwell created. Massdriver doesn't define it; this automation reads it.
   attribute:
     key: autorollback
-    value: "true"

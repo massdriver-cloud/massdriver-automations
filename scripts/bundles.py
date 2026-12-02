@@ -646,20 +646,31 @@ def automations(k8s):
     # ---------------------------------------------------------------- rollback-on-failure
     out["rollback-on-failure"] = dict(
         title="Rollback on failure",
-        description="When a deployment of an opted-in instance fails, deploys its last completed deployment again.",
+        description="When a deployment of an opted-in instance fails, links, proposes, or approves a rollback to its "
+                    "last completed deployment. The instance's custom attribute picks which.",
         config=obj("Rollback", {
-            "attribute": obj("Opt-in attribute", {
+            "attribute": obj("Policy attribute", {
                 "key": s("Key", default="autorollback"),
-                "value": s("Value", default="true"),
-            }, "Instances with this attribute roll back. The key must be a component custom attribute that allows "
-               "the value.", required=["key", "value"]),
-            "slack": slack("The channel for rollback notices. The result is a reply in the notice's thread. Empty "
-                           "posts nothing."),
+            }, "The custom attribute whose value is an instance's policy: `manual` posts a link to roll back, "
+               "`propose` proposes the rollback, and `auto` proposes it and approves it when its plan deletes and "
+               "replaces nothing. Any other value leaves the instance alone. Massdriver doesn't define this "
+               "attribute: create it as a component custom attribute with those three values.", required=["key"]),
+            "guard": obj("Destructive-change guard", {
+                "allow_replace": b("Allow deletes and replacements",
+                                   "`auto` approves a rollback even when its plan deletes or replaces resources."),
+                "allow_replace_attribute": s("Allow attribute",
+                                             "A custom attribute you create. An instance whose value for it is "
+                                             "`true` allows deletes and replacements. Empty reads no attribute.",
+                                             examples=["rollback_allow_replace"]),
+            }, "Before `auto` approves a rollback, the automation plans it. A plan that deletes or replaces a "
+               "resource leaves the rollback as a proposal."),
+            "slack": slack("The channel for rollback notices. The guard's decision and the result are replies in "
+                           "the notice's thread. Empty posts nothing."),
             "massdriver": massdriver_ui(),
             "results": results_ui(),
         }, required=["attribute"]),
         extra={"attributes": ATTRIBUTES},
-        ui={"ui:order": ["attribute", "slack", "massdriver", "results"]},
+        ui={"ui:order": ["attribute", "guard", "slack", "massdriver", "results"]},
     )
 
     # ---------------------------------------------------------------- router

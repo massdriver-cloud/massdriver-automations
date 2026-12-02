@@ -22,6 +22,7 @@ const (
 	ModeLast  = "last"
 	ModeFirst = "first"
 	ModeSum   = "sum"
+	ModeAll   = "all"
 
 	FormatText = "text"
 	FormatJSON = "json"
@@ -216,8 +217,8 @@ func (r *Rule) compile(c *Config) []error {
 	if r.Mode == "" {
 		r.Mode = ModeLast
 	}
-	if r.Mode != ModeLast && r.Mode != ModeFirst && r.Mode != ModeSum {
-		fail("mode must be last, first, or sum")
+	if !slices.Contains([]string{ModeLast, ModeFirst, ModeSum, ModeAll}, r.Mode) {
+		fail("mode must be last, first, sum, or all")
 	}
 
 	r.Key = strings.Trim(r.Key, "/")

@@ -1,0 +1,37 @@
+Initializing the backend...
+Initializing provider plugins...
+- Reusing previous version of hashicorp/aws from the dependency lock file
+- Using previously-installed hashicorp/aws v5.72.1
+
+OpenTofu has been successfully initialized!
+aws_db_parameter_group.main: Refreshing state... [id=api-prod-database]
+aws_db_instance.main: Refreshing state... [id=api-prod-database]
+aws_cloudwatch_metric_alarm.cpu: Refreshing state... [id=api-prod-database-cpu]
+
+OpenTofu used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  ~ update in-place
+  - destroy
+-/+ destroy and then create replacement
+
+OpenTofu will perform the following actions:
+
+  # aws_cloudwatch_metric_alarm.cpu will be destroyed
+  # (because aws_cloudwatch_metric_alarm.cpu is not in configuration)
+  - resource "aws_cloudwatch_metric_alarm" "cpu" {
+      - alarm_name = "api-prod-database-cpu" -> null
+    }
+
+  # aws_db_instance.main must be replaced
+-/+ resource "aws_db_instance" "main" {
+      ~ engine_version = "16.4" -> "15.8" # forces replacement
+    }
+
+  # aws_db_parameter_group.main will be updated in-place
+  ~ resource "aws_db_parameter_group" "main" {
+      ~ family = "postgres16" -> "postgres15"
+    }
+
+Plan: 1 to add, 1 to change, 2 to destroy.
+
+Saved the plan to: tf.plan

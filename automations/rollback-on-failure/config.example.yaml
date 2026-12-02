@@ -1,18 +1,30 @@
 # A config file that runs rollback-on-failure. Mount it at /etc/massdriver-automations/config.yaml, or set CONFIG_FILE.
 
 rollback-on-failure:
-  # Every key is optional. Without a config file, instances with autorollback=true opt in, and notices go to the
-  # logs and to the Slack webhook, if one is set.
+  # Every key is optional. Without a config file, the attribute autorollback sets each instance's policy, and
+  # notices go to the logs and to the Slack webhook, if one is set.
 
-  # The attribute key and value that opt an instance in. The key must be a component custom attribute that allows
-  # the value.
+  # The custom attribute whose value is the instance's recovery policy: manual, propose, or auto. Any other value,
+  # or no value, leaves the instance alone.
+  #
+  # autorollback is a custom attribute you create in your organization. Massdriver doesn't define it; this
+  # automation reads it. Use any key you like and set attribute.key to match.
   attribute:
     key: autorollback
-    value: "true"
+
+  # The destructive-change guard of the auto policy. Before it approves a rollback, the automation plans it. When
+  # the plan deletes or replaces a resource, the rollback stays a proposal for a person to approve.
+  guard:
+    # true approves rollbacks whose plan deletes or replaces resources, on every instance. Default: false.
+    allow_replace: false
+    # A custom attribute key. An instance whose value for it is "true" allows deletes and replacements, too. Empty
+    # (the default) reads no attribute. Like attribute.key, it names a custom attribute you create in your
+    # organization; Massdriver doesn't define it.
+    allow_replace_attribute: ""
 
   slack:
-    # The channel for rollback notices, with SLACK_BOT_TOKEN. The rollback's result is a reply in the notice's thread.
-    # Empty posts nothing. Ignored with only SLACK_WEBHOOK_URL.
+    # The channel for rollback notices, with SLACK_BOT_TOKEN. The guard's decision and the rollback's result are
+    # replies in the notice's thread. Empty posts nothing. Ignored with only SLACK_WEBHOOK_URL.
     channel: "#deploys"
 
   massdriver:

@@ -1,6 +1,7 @@
 name: massdriver-rollback-on-failure-ecs
-description: When a deployment of an opted-in instance fails, deploys its last completed deployment again. Runs on Amazon
-  ECS with Fargate, with an event destination that sends it only the events it uses.
+description: When a deployment of an opted-in instance fails, links, proposes, or approves a rollback to its last completed
+  deployment. The instance's custom attribute picks which. Runs on Amazon ECS with Fargate, with an event destination
+  that sends it only the events it uses.
 source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-rollback-on-failure-ecs
 version: 0.1.0
 steps:
@@ -124,21 +125,36 @@ params:
       properties:
         attribute:
           type: object
-          title: Opt-in attribute
-          description: Instances with this attribute roll back. The key must be a component custom attribute that allows
-            the value.
+          title: Policy attribute
+          description: 'The custom attribute whose value is an instance''s policy: `manual` posts a link to roll back,
+            `propose` proposes the rollback, and `auto` proposes it and approves it when its plan deletes and replaces
+            nothing. Any other value leaves the instance alone. Massdriver doesn''t define this attribute: create it as
+            a component custom attribute with those three values.'
           required:
           - key
-          - value
           properties:
             key:
               type: string
               title: Key
               default: autorollback
-            value:
+        guard:
+          type: object
+          title: Destructive-change guard
+          description: Before `auto` approves a rollback, the automation plans it. A plan that deletes or replaces a resource
+            leaves the rollback as a proposal.
+          properties:
+            allow_replace:
+              type: boolean
+              title: Allow deletes and replacements
+              description: '`auto` approves a rollback even when its plan deletes or replaces resources.'
+              default: false
+            allow_replace_attribute:
               type: string
-              title: Value
-              default: 'true'
+              title: Allow attribute
+              description: A custom attribute you create. An instance whose value for it is `true` allows deletes and
+                replacements. Empty reads no attribute.
+              examples:
+              - rollback_allow_replace
         slack:
           type: object
           title: Slack
@@ -146,8 +162,8 @@ params:
             channel:
               type: string
               title: Channel
-              description: The channel for rollback notices. The result is a reply in the notice's thread. Empty posts
-                nothing.
+              description: The channel for rollback notices. The guard's decision and the result are replies in the notice's
+                thread. Empty posts nothing.
               pattern: ^([#@]?[a-z0-9._-]+|[CG][A-Z0-9]+)$
               message:
                 pattern: 'Must be a channel name, such as #infra, or a channel ID.'
@@ -243,6 +259,7 @@ ui:
   config:
     ui:order:
     - attribute
+    - guard
     - slack
     - massdriver
     - results

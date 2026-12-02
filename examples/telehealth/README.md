@@ -14,7 +14,7 @@ CONFIG_FILE=config.yaml massdriver-automations run
 | Config | What it does for Tendwell |
 |---|---|
 | [autodeploy-downstream](autodeploy-downstream.yaml) | Dev apps redeploy when a database, queue, or bucket they use changes. Prod gets a proposal for a person to approve. |
-| [rollback-on-failure](rollback-on-failure.yaml) | A failed deploy of an app goes back to its last good deployment. |
+| [rollback-on-failure](rollback-on-failure.yaml) | A failed deploy of an app goes back to its last good deployment, unless the rollback would delete or replace a resource. |
 | [drift](drift.yaml) | Prod is checked every night, and drift becomes a proposal that restores the deployed configuration. Dev is checked on request. |
 | [freeze-guard](freeze-guard.yaml) | Prod changes wait for West Coast business hours. Platform Engineering stays exempt for overnight fixes. |
 | [sandbox-on-join](sandbox-on-join.yaml) | Each person who joins a team gets a sandbox environment, deleted when they leave. |

@@ -1,4 +1,5 @@
-// Package rollbackonfailure rolls an opted-in instance back to its last completed PROVISION when a PROVISION fails.
+// Package rollbackonfailure recovers an opted-in instance when a PROVISION fails: it posts a link to roll back,
+// proposes the rollback, or proposes and approves it after a plan shows that nothing is deleted or replaced.
 package rollbackonfailure
 
 import (
@@ -8,36 +9,76 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	logresults "github.com/massdriver-cloud/massdriver-automations/automations/log-results"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/slack"
 )
 
-// rollbackMessagePrefix starts the message that Massdriver gives every rollback deployment.
-const rollbackMessagePrefix = "Rollback to deployment "
+const automationName = "rollback-on-failure"
+
+// Massdriver starts the message of every rollback deployment and every planDeployment with these.
+const (
+	rollbackMessagePrefix = "Rollback to deployment "
+	planMessagePrefix     = "Planning deployment "
+)
+
+// The recovery policies, the values of the instance's attribute.
+const (
+	PolicyManual  = "manual"
+	PolicyPropose = "propose"
+	PolicyAuto    = "auto"
+)
+
+// Policies are the attribute values that opt an instance in.
+var Policies = []string{PolicyManual, PolicyPropose, PolicyAuto}
+
+// Outcomes of a failed deployment, as the result records them.
+const (
+	outcomeManual   = "manual"
+	outcomeProposed = "proposed"
+	outcomeApproved = "approved"
+)
 
 var (
 	//go:embed queries/instance_deployments.graphql
 	instanceDeploymentsQuery string
+	//go:embed queries/rollback_plan.graphql
+	rollbackPlanQuery string
 	//go:embed queries/rollback_deployment.graphql
 	rollbackDeploymentMutation string
+	//go:embed queries/plan_deployment.graphql
+	planDeploymentMutation string
 	//go:embed queries/approve_deployment.graphql
 	approveDeploymentMutation string
 )
 
-// threadRetention is how long a notice waits for the outcome of its rollback. A rollback that waits for approval
-// can wait days.
-const threadRetention = 7 * 24 * time.Hour
+const (
+	// threadRetention is how long a notice waits for the outcome of its rollback. A rollback that waits for
+	// approval can wait days.
+	threadRetention = 7 * 24 * time.Hour
+	// Massdriver waits 10 seconds for a response. The plan's logs must arrive before that, with room for the
+	// approval and the writes.
+	logsTimeout = 6 * time.Second
+	// A plan's logs that are still missing this long after it finished will not arrive.
+	logsGiveUpAfter = 15 * time.Minute
+	// maxPlanLogBytes keeps a runaway plan from filling memory. A cut log may miss the summary, so it is not read.
+	maxPlanLogBytes = 32 << 20
+	// The step widget shows at most 280 characters of a message.
+	maxStepMessage = 280
+)
 
 // Definition registers the automation.
 var Definition = automation.Definition{
-	Name:        "rollback-on-failure",
-	Description: "Rolls an opted-in instance back to its last completed deployment when a deployment fails.",
-	Events:      []string{"deployment.failed", "deployment.completed"},
+	Name:        automationName,
+	Description: "Links, proposes, or approves a rollback to an opted-in instance's last completed deployment when a deployment fails.",
+	Events:      []string{"deployment.failed", "deployment.completed", "deployment.aborted"},
 	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		cfg := DefaultConfig()
 		if err := section.Decode(&cfg); err != nil {
@@ -56,26 +97,38 @@ var Definition = automation.Definition{
 // Config is the config file of rollback-on-failure.
 type Config struct {
 	Attribute  Attribute                `yaml:"attribute"`
+	Guard      Guard                    `yaml:"guard"`
 	Slack      slack.Config             `yaml:"slack"`
 	Massdriver massdriver.AppConfig     `yaml:"massdriver"`
 	Results    massdriver.ResultsConfig `yaml:"results"`
 }
 
-// Attribute is the attribute key and value that opt an instance in.
+// Attribute is the custom attribute whose value is an instance's recovery policy.
 type Attribute struct {
-	Key   string `yaml:"key"`
-	Value string `yaml:"value"`
+	Key string `yaml:"key"`
 }
 
-// DefaultConfig opts in the instances whose attribute autorollback is "true".
+// Guard is the destructive-change guard of the auto policy.
+type Guard struct {
+	// AllowReplace approves a rollback whose plan deletes or replaces resources.
+	AllowReplace bool `yaml:"allow_replace"`
+	// AllowReplaceAttribute is an attribute key. An instance whose value for it is "true" allows deletes and
+	// replacements, as AllowReplace does for every instance.
+	AllowReplaceAttribute string `yaml:"allow_replace_attribute"`
+}
+
+// DefaultConfig reads the policy from the attribute autorollback.
 func DefaultConfig() Config {
-	return Config{Attribute: Attribute{Key: "autorollback", Value: "true"}}
+	return Config{Attribute: Attribute{Key: "autorollback"}}
 }
 
-// Validate requires the opt-in attribute.
+// Validate requires the policy attribute.
 func (c *Config) Validate() error {
-	if c.Attribute.Key == "" || c.Attribute.Value == "" {
-		return errors.New("attribute.key and attribute.value must not be empty")
+	if c.Attribute.Key == "" {
+		return errors.New("attribute.key must not be empty")
+	}
+	if c.Guard.AllowReplaceAttribute == c.Attribute.Key {
+		return errors.New("guard.allow_replace_attribute must differ from attribute.key")
 	}
 	return nil
 }
@@ -86,9 +139,11 @@ type Rollback struct {
 	results massdriver.Results
 	slack   *slack.Client
 	cfg     Config
+	now     func() time.Time
 
 	mu sync.Mutex
-	// threads holds the notice of each rollback deployment, so its outcome is a reply to that notice.
+	// threads holds the notice of each rollback deployment, so the guard's decision and the rollback's outcome are
+	// replies to that notice.
 	threads map[string]thread
 }
 
@@ -99,57 +154,87 @@ type thread struct {
 
 // New returns the automation.
 func New(api *massdriver.Client, sl *slack.Client, cfg Config) *Rollback {
-	return &Rollback{api: api, results: massdriver.NewResults(api, cfg.Results), slack: sl, cfg: cfg, threads: map[string]thread{}}
+	return &Rollback{
+		api: api, results: massdriver.NewResults(api, cfg.Results), slack: sl, cfg: cfg, now: time.Now,
+		threads: map[string]thread{},
+	}
 }
 
-type failedDeployment struct {
-	ID           string    `json:"id"`
-	Message      string    `json:"message"`
-	RollbackOfID string    `json:"rollback_of_deployment_id"`
-	CreatedAt    time.Time `json:"created_at"`
+// eventDeployment is the deployment of an event.
+type eventDeployment struct {
+	ID                string    `json:"id"`
+	Message           string    `json:"message"`
+	Version           string    `json:"version"`
+	RollbackOfID      string    `json:"rollback_of_deployment_id"`
+	DeployedByName    string    `json:"deployed_by_name"`
+	DeployedByService string    `json:"deployed_by_service_account_id"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type deployment struct {
-	ID        string    `json:"id"`
-	Status    string    `json:"status"`
-	Version   string    `json:"version"`
-	Message   string    `json:"message"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID         string    `json:"id"`
+	Status     string    `json:"status"`
+	Version    string    `json:"version"`
+	Message    string    `json:"message"`
+	DeployedBy string    `json:"deployedBy"`
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 type page struct {
 	Items []deployment `json:"items"`
 }
 
-// Handle rolls back a failed PROVISION. The API calls take well under the 10 seconds Massdriver waits, so the
-// work runs before the response, and a transport error makes Massdriver retry the event.
+// instanceState decides whether planDeployment can preview a rollback.
+type instanceState struct {
+	ResolvedVersion     string   `json:"resolvedVersion"`
+	ChangedDependencies []string `json:"changedDependencies"`
+}
+
+// Handle acts on a failed PROVISION, on the guard's plan of a rollback, and on a rollback that finished. The API
+// calls take well under the 10 seconds Massdriver waits, so the work runs before the response, and a transport
+// error makes Massdriver retry the event.
 func (r *Rollback) Handle(ctx context.Context, ev automation.Event) error {
 	instance := ev.Attribute("md-instance")
-	if ev.Metadata("deployment_action") != "PROVISION" || instance == "" {
+	policy := ev.Attribute(r.cfg.Attribute.Key)
+	if instance == "" || !slices.Contains(Policies, policy) {
 		return nil
 	}
-	if ev.Attribute(r.cfg.Attribute.Key) != r.cfg.Attribute.Value {
-		return nil
-	}
-
-	var failed failedDeployment
-	if err := ev.DecodeEntity(&failed); err != nil {
+	var dep eventDeployment
+	if err := ev.DecodeEntity(&dep); err != nil {
 		return err
 	}
-	log := automation.Logger(ctx).With("instance", instance, "deployment_id", failed.ID)
+	log := automation.Logger(ctx).With("instance", instance, "deployment_id", dep.ID, "policy", policy)
 
-	switch ev.Type {
-	case "deployment.completed":
-		if th, ok := r.takeThread(failed.ID); ok {
-			log.Info("rollback completed")
-			r.notify(ctx, log, th, fmt.Sprintf("Rollback %s completed.", r.link(ev, failed.ID, failed.ID)))
+	switch action := ev.Metadata("deployment_action"); {
+	case action == "PLAN":
+		if policy == PolicyAuto && strings.HasPrefix(dep.Message, planMessagePrefix) {
+			return r.handlePlan(ctx, log, ev, dep)
 		}
-		return nil
-	case "deployment.failed":
-	default:
-		return nil
+	case action != "PROVISION":
+	case ev.Type == "deployment.completed":
+		if th, ok := r.takeThread(dep.ID); ok {
+			log.Info("rollback completed")
+			r.notify(ctx, log, th, fmt.Sprintf("Rollback %s completed.", r.link(ev, dep.ID, dep.ID)))
+		}
+	case ev.Type == "deployment.failed":
+		return r.handleFailure(ctx, log, ev, policy, dep)
 	}
+	return nil
+}
 
+// recovery is what the automation did about one failed deployment.
+type recovery struct {
+	policy  string
+	outcome string
+	// reason says why auto left the rollback as a proposal, or why the approval was refused.
+	reason                                  string
+	failedID, targetID, version, rollbackID string
+	planID                                  string
+	changes                                 *massdriver.Changes
+}
+
+func (r *Rollback) handleFailure(ctx context.Context, log *slog.Logger, ev automation.Event, policy string, failed eventDeployment) error {
+	instance := ev.Attribute("md-instance")
 	if failed.RollbackOfID != "" || strings.HasPrefix(failed.Message, rollbackMessagePrefix) {
 		log.Warn("rollback skipped", "reason", "failed_deployment_is_rollback")
 		th, _ := r.takeThread(failed.ID)
@@ -159,9 +244,10 @@ func (r *Rollback) Handle(ctx context.Context, ev automation.Event) error {
 	}
 
 	var deps struct {
-		InProgress    page `json:"inProgress"`
-		LastCompleted page `json:"lastCompleted"`
-		Proposed      page `json:"proposed"`
+		InProgress    page          `json:"inProgress"`
+		LastCompleted page          `json:"lastCompleted"`
+		Proposed      page          `json:"proposed"`
+		Instance      instanceState `json:"instance"`
 	}
 	if err := r.api.Do(ctx, instanceDeploymentsQuery, map[string]any{"org": r.api.OrganizationID, "instance": instance}, &deps); err != nil {
 		return err
@@ -182,52 +268,342 @@ func (r *Rollback) Handle(ctx context.Context, ev automation.Event) error {
 		return nil
 	}
 	log = log.With("target_deployment_id", target.ID)
+	rec := recovery{policy: policy, failedID: failed.ID, targetID: target.ID, version: target.Version}
+	failure := fmt.Sprintf("Deployment %s of %s failed.", r.link(ev, failed.ID, failed.ID), r.link(ev, "", instance))
 
-	// A retry after a failed approval finds the proposal it already made, so it does not propose a second one.
-	proposalID := ""
+	if policy == PolicyManual {
+		rec.outcome = outcomeManual
+		log.Info("rollback linked")
+		r.record(ctx, rec)
+		r.notify(ctx, log, thread{}, fmt.Sprintf("%s To roll back, open deployment %s (v%s) in the History tab and roll back to it.",
+			failure, r.link(ev, target.ID, target.ID), target.Version))
+		return nil
+	}
+
+	// A retry after a failed call finds the proposal it already made, so it does not propose a second one.
 	for _, p := range deps.Proposed.Items {
 		if strings.HasPrefix(p.Message, rollbackMessagePrefix+target.ID+" ") {
-			proposalID = p.ID
+			rec.rollbackID = p.ID
 			break
 		}
 	}
-	if proposalID == "" {
+	if rec.rollbackID == "" {
 		id, err := r.mutate(ctx, rollbackDeploymentMutation, "rollbackDeployment", target.ID)
 		if err != nil {
 			return err
 		}
-		proposalID = id
+		rec.rollbackID = id
 	}
-	log = log.With("rollback_deployment_id", proposalID)
-	step := massdriver.Step{
-		Tool:       "rollback-on-failure",
-		Action:     "apply",
-		Status:     "succeeded",
-		FinishedAt: massdriver.Timestamp(time.Now()),
-		Message:    fmt.Sprintf("Rolls back failed deployment %s to deployment %s (v%s)", failed.ID, target.ID, target.Version),
+	log = log.With("rollback_deployment_id", rec.rollbackID)
+	rollback := fmt.Sprintf("Rollback %s to deployment %s (v%s)", r.link(ev, rec.rollbackID, rec.rollbackID),
+		r.link(ev, target.ID, target.ID), target.Version)
+
+	if policy == PolicyPropose {
+		rec.outcome = outcomeProposed
+		log.Info("rollback proposed")
+		r.record(ctx, rec)
+		r.notifyRollback(ctx, log, rec.rollbackID, fmt.Sprintf("%s %s waits for approval.", failure, rollback))
+		return nil
 	}
 
-	if _, err := r.mutate(ctx, approveDeploymentMutation, "approveDeployment", proposalID); err != nil {
+	if reason := unplannable(deps.Instance, target); reason != "" {
+		rec.outcome, rec.reason = outcomeProposed, reason
+		log.Warn("rollback guard downgraded to propose", "reason", "unplannable")
+		r.record(ctx, rec)
+		r.notifyRollback(ctx, log, rec.rollbackID, fmt.Sprintf("%s %s waits for approval: %s.", failure, rollback, reason))
+		return nil
+	}
+
+	planID, err := r.mutate(ctx, planDeploymentMutation, "planDeployment", rec.rollbackID)
+	if err != nil {
+		var rejected *payloadError
+		if !errors.As(err, &rejected) {
+			return err
+		}
+		rec.outcome, rec.reason = outcomeProposed, "the plan could not start: "+err.Error()
+		log.Warn("rollback guard downgraded to propose", "reason", "plan_not_started", "err", err)
+		r.record(ctx, rec)
+		r.notifyRollback(ctx, log, rec.rollbackID, fmt.Sprintf("%s %s waits for approval: %s.", failure, rollback, rec.reason))
+		return nil
+	}
+	log.Info("rollback plan started", "plan_deployment_id", planID)
+	r.notifyRollback(ctx, log, rec.rollbackID, fmt.Sprintf("%s %s is planned first, in %s. If the plan deletes or replaces nothing, the rollback is approved.",
+		failure, rollback, r.link(ev, planID, planID)))
+	return nil
+}
+
+// unplannable says why planDeployment cannot preview a rollback to target. It plans the rollback's params with the
+// instance's current bundle version and dependencies, while the rollback restores the target's.
+func unplannable(inst instanceState, target deployment) string {
+	if inst.ResolvedVersion != target.Version {
+		return fmt.Sprintf("the rollback restores bundle v%s, and Massdriver plans with the instance's current v%s, so the plan cannot check it",
+			target.Version, inst.ResolvedVersion)
+	}
+	if len(inst.ChangedDependencies) > 0 {
+		return fmt.Sprintf("the dependencies %s changed since deployment %s, and Massdriver plans with the current ones, so the plan cannot check the rollback",
+			strings.Join(inst.ChangedDependencies, ", "), target.ID)
+	}
+	return ""
+}
+
+// handlePlan decides the auto policy when the plan of a rollback finishes: it approves the rollback when the plan
+// deletes and replaces nothing, and leaves it proposed otherwise.
+func (r *Rollback) handlePlan(ctx context.Context, log *slog.Logger, ev automation.Event, plan eventDeployment) error {
+	if ev.Type != "deployment.completed" && ev.Type != "deployment.failed" && ev.Type != "deployment.aborted" {
+		return nil
+	}
+	lines := strings.SplitN(plan.Message, "\n", 3)
+	if len(lines) < 2 || !strings.HasPrefix(lines[1], rollbackMessagePrefix) {
+		return nil
+	}
+	rollbackID := strings.TrimPrefix(lines[0], planMessagePrefix)
+	// A person who plans a rollback proposal is previewing it. Only the automation's own plan decides.
+	if plan.DeployedByService == "" {
+		log.Debug("plan skipped", "reason", "planned_by_a_person")
+		return nil
+	}
+	instance := ev.Attribute("md-instance")
+	log = log.With("rollback_deployment_id", rollbackID)
+
+	var st struct {
+		Proposal *deployment   `json:"proposal"`
+		Failed   page          `json:"failed"`
+		Instance instanceState `json:"instance"`
+	}
+	err := r.api.Do(ctx, rollbackPlanQuery, map[string]any{"org": r.api.OrganizationID, "proposal": rollbackID, "instance": instance}, &st)
+	if err != nil {
+		return err
+	}
+	proposal := st.Proposal
+	if proposal == nil || proposal.DeployedBy != plan.DeployedByName {
+		log.Debug("plan skipped", "reason", "not_the_automations_rollback")
+		return nil
+	}
+	if proposal.Status != "PROPOSED" {
+		log.Info("rollback guard skipped", "reason", "rollback_not_proposed", "status", proposal.Status)
+		r.reply(ctx, log, rollbackID, fmt.Sprintf("Plan %s finished, and rollback %s is %s now, so the guard did nothing.",
+			r.link(ev, plan.ID, plan.ID), r.link(ev, rollbackID, rollbackID), strings.ToLower(proposal.Status)))
+		return nil
+	}
+	target := deployment{ID: rollbackTarget(proposal.Message), Version: proposal.Version}
+	rec := recovery{
+		policy: PolicyAuto, outcome: outcomeProposed, targetID: target.ID, version: target.Version,
+		rollbackID: rollbackID, planID: plan.ID,
+	}
+	for _, f := range st.Failed.Items {
+		if !f.CreatedAt.After(proposal.CreatedAt) {
+			rec.failedID = f.ID
+			break
+		}
+	}
+
+	planLink := r.link(ev, plan.ID, plan.ID)
+	switch {
+	case ev.Type != "deployment.completed":
+		rec.reason = fmt.Sprintf("plan %s %s", planLink, strings.TrimPrefix(ev.Type, "deployment."))
+	case plan.Version != proposal.Version:
+		rec.reason = unplannable(instanceState{ResolvedVersion: plan.Version}, target)
+	default:
+		rec.reason = unplannable(st.Instance, target)
+	}
+	if rec.reason == "" {
+		changes, reason, err := r.readPlan(ctx, ev, plan.ID, planLink)
+		if err != nil {
+			return err
+		}
+		rec.changes, rec.reason = changes, reason
+	}
+	if rec.reason == "" && destructive(*rec.changes) && !r.allowReplace(ev) {
+		rec.reason = fmt.Sprintf("plan %s %s", planLink, describeDestructive(*rec.changes))
+	}
+
+	if rec.reason != "" {
+		log.Warn("rollback guard downgraded to propose", "plan_deployment_id", plan.ID)
+		r.record(ctx, rec)
+		r.reply(ctx, log, rollbackID, fmt.Sprintf("Rollback %s waits for approval: %s.", r.link(ev, rollbackID, rollbackID), rec.reason))
+		return nil
+	}
+
+	summary := fmt.Sprintf("Plan %s: %s.", planLink, counts(*rec.changes))
+	if _, err := r.mutate(ctx, approveDeploymentMutation, "approveDeployment", rollbackID); err != nil {
 		var rejected *payloadError
 		if !errors.As(err, &rejected) {
 			return err
 		}
 		// Separation of duty stops the service account from approving its own proposal. A person approves it.
 		log.Warn("rollback approval refused", "err", err)
-		step.Message += ". Waits for approval."
-		r.results.Write(ctx, "deployment", proposalID, "step/rollback", "Rollback", step)
-		r.notifyRollback(ctx, log, proposalID, fmt.Sprintf("Deployment %s of %s failed. Rollback %s to deployment %s (v%s) waits for approval: %s",
-			r.link(ev, failed.ID, failed.ID), r.link(ev, "", instance), r.link(ev, proposalID, proposalID),
-			r.link(ev, target.ID, target.ID), target.Version, err))
+		rec.reason = err.Error()
+		r.record(ctx, rec)
+		r.reply(ctx, log, rollbackID, fmt.Sprintf("%s Rollback %s waits for approval: %s",
+			summary, r.link(ev, rollbackID, rollbackID), err))
 		return nil
 	}
-
-	log.Info("rollback started")
-	r.results.Write(ctx, "deployment", proposalID, "step/rollback", "Rollback", step)
-	r.notifyRollback(ctx, log, proposalID, fmt.Sprintf("Deployment %s of %s failed. Rollback %s restores deployment %s (v%s).",
-		r.link(ev, failed.ID, failed.ID), r.link(ev, "", instance), r.link(ev, proposalID, proposalID),
-		r.link(ev, target.ID, target.ID), target.Version))
+	rec.outcome = outcomeApproved
+	log.Info("rollback started", "plan_deployment_id", plan.ID)
+	r.record(ctx, rec)
+	r.reply(ctx, log, rollbackID, fmt.Sprintf("%s Rollback %s is approved.", summary, r.link(ev, rollbackID, rollbackID)))
 	return nil
+}
+
+// readPlan reads what the plan changes. A reason means the logs cannot be read, so the guard cannot approve. An
+// error means the logs may still arrive, and Massdriver sends the event again.
+func (r *Rollback) readPlan(ctx context.Context, ev automation.Event, planID, planLink string) (*massdriver.Changes, string, error) {
+	fctx, cancel := context.WithTimeout(ctx, logsTimeout)
+	defer cancel()
+	var logs strings.Builder
+	n, truncated, err := r.api.DeploymentLogs(fctx, planID, &logs, maxPlanLogBytes)
+	if err == nil && n == 0 {
+		err = errors.New("the plan has no logs yet")
+	}
+	if err != nil {
+		if !ev.Time.IsZero() && r.now().Sub(ev.Time) <= logsGiveUpAfter {
+			return nil, "", fmt.Errorf("plan logs: %w", err)
+		}
+		return nil, fmt.Sprintf("the logs of plan %s could not be read: %v", planLink, err), nil
+	}
+	if truncated {
+		return nil, fmt.Sprintf("the logs of plan %s are longer than %d MiB", planLink, maxPlanLogBytes>>20), nil
+	}
+	changes, ok, err := logresults.ReadPlanChanges(ctx, strings.NewReader(logs.String()))
+	if err != nil {
+		return nil, fmt.Sprintf("the logs of plan %s could not be read: %v", planLink, err), nil
+	}
+	if !ok {
+		return nil, fmt.Sprintf("plan %s has no OpenTofu or Terraform plan summary to check", planLink), nil
+	}
+	return &changes, "", nil
+}
+
+// rollbackTarget returns the deployment that a rollback message restores.
+func rollbackTarget(message string) string {
+	rest := strings.TrimPrefix(message, rollbackMessagePrefix)
+	if i := strings.IndexAny(rest, " \n"); i >= 0 {
+		return rest[:i]
+	}
+	return rest
+}
+
+func (r *Rollback) allowReplace(ev automation.Event) bool {
+	key := r.cfg.Guard.AllowReplaceAttribute
+	return r.cfg.Guard.AllowReplace || (key != "" && ev.Attribute(key) == "true")
+}
+
+func isDestructive(action string) bool { return action == "delete" || action == "replace" }
+
+// destructive reports whether a plan deletes or replaces anything. OpenTofu counts a replacement as one to add and
+// one to destroy, so the destroy count covers both even when a resource line was not read.
+func destructive(c massdriver.Changes) bool {
+	return c.Destroy > 0 || c.Replace > 0 || slices.ContainsFunc(c.Resources, func(res massdriver.ChangedResource) bool {
+		return isDestructive(res.Action)
+	})
+}
+
+func destructiveResources(c massdriver.Changes) []massdriver.ChangedResource {
+	var out []massdriver.ChangedResource
+	for _, res := range c.Resources {
+		if isDestructive(res.Action) {
+			out = append(out, res)
+		}
+	}
+	return out
+}
+
+func describeDestructive(c massdriver.Changes) string {
+	res := destructiveResources(c)
+	if len(res) == 0 {
+		return fmt.Sprintf("destroys %d resources", c.Destroy)
+	}
+	parts := make([]string, len(res))
+	for i, x := range res {
+		parts[i] = fmt.Sprintf("%s (%s)", x.Address, x.Action)
+	}
+	return fmt.Sprintf("deletes or replaces %d resources: %s", len(res), strings.Join(parts, ", "))
+}
+
+func counts(c massdriver.Changes) string {
+	return fmt.Sprintf("%d to add, %d to change, %d to destroy", c.Add, c.Change, c.Destroy)
+}
+
+// record writes what the automation did on the failed deployment, and why the rollback deployment exists on that
+// deployment. Each is written once: a deployment's results are immutable.
+func (r *Rollback) record(ctx context.Context, rec recovery) {
+	finished := massdriver.Timestamp(r.now())
+	step := massdriver.Step{
+		Tool: automationName, Action: "apply", Status: "succeeded", FinishedAt: finished,
+		Message: truncate(recordMessage(rec), maxStepMessage),
+	}
+	if rec.outcome == outcomeManual {
+		step.Status = "skipped"
+	}
+	r.results.Write(ctx, "deployment", rec.failedID, "step/rollback", "Rollback", step)
+	if rec.changes != nil {
+		summary := *rec.changes
+		summary.Resources = destructiveResources(summary)
+		r.results.Write(ctx, "deployment", rec.failedID, "changes/rollback", "Rollback plan", summary)
+	}
+
+	if rec.rollbackID != "" {
+		msg := fmt.Sprintf("Rolls back failed deployment %s to deployment %s (v%s)", rec.failedID, rec.targetID, rec.version)
+		if rec.outcome == outcomeProposed {
+			msg += ". Waits for approval."
+		}
+		r.results.Write(ctx, "deployment", rec.rollbackID, "step/rollback", "Rollback", massdriver.Step{
+			Tool: automationName, Action: "apply", Status: "succeeded", FinishedAt: finished, Message: truncate(msg, maxStepMessage),
+		})
+	}
+}
+
+// recordMessage starts with the policy and the outcome, so they read first in the widget.
+func recordMessage(rec recovery) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Policy: %s. Outcome: %s", rec.policy, rec.outcome)
+	if rec.outcome == outcomeApproved {
+		b.WriteString(" by " + automationName)
+	}
+	b.WriteString(".")
+	if rec.rollbackID == "" {
+		fmt.Fprintf(&b, " No rollback proposed. Deployment %s (v%s) is the last completed one.", rec.targetID, rec.version)
+	} else {
+		fmt.Fprintf(&b, " Rollback %s to deployment %s (v%s).", rec.rollbackID, rec.targetID, rec.version)
+	}
+	if rec.changes != nil {
+		fmt.Fprintf(&b, " Plan %s: %s.", rec.planID, counts(*rec.changes))
+	}
+	if rec.reason != "" {
+		fmt.Fprintf(&b, " Waits for approval: %s.", rec.reason)
+	}
+	return b.String()
+}
+
+// truncate keeps the text of Slack links and cuts s to n characters.
+func truncate(s string, n int) string {
+	s = stripLinks(s)
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
+}
+
+// stripLinks keeps the text of each Slack link, <url|text>.
+func stripLinks(s string) string {
+	var b strings.Builder
+	for {
+		start := strings.Index(s, "<")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(s[start:], ">")
+		if end < 0 {
+			break
+		}
+		link := s[start+1 : start+end]
+		if i := strings.LastIndex(link, "|"); i >= 0 {
+			link = link[i+1:]
+		}
+		b.WriteString(s[:start] + link)
+		s = s[start+end+1:]
+	}
+	return b.String() + s
 }
 
 type payloadError struct{ err error }
@@ -267,7 +643,7 @@ func (r *Rollback) link(ev automation.Event, deploymentID, text string) string {
 	return "<" + u + "|" + text + ">"
 }
 
-// notifyRollback posts the notice of a rollback and keeps where it landed, so the rollback's outcome is a reply.
+// notifyRollback posts the notice of a rollback and keeps where it landed, so later news is a reply.
 func (r *Rollback) notifyRollback(ctx context.Context, log *slog.Logger, rollbackID, text string) {
 	posted := r.notify(ctx, log, thread{}, text)
 	if posted.TS == "" {
@@ -282,6 +658,18 @@ func (r *Rollback) notifyRollback(ctx context.Context, log *slog.Logger, rollbac
 		}
 	}
 	r.threads[rollbackID] = thread{channel: posted.Channel, ts: posted.TS, created: now}
+}
+
+// reply posts in the thread of a rollback's notice, or starts one when the notice is gone, such as after a restart.
+func (r *Rollback) reply(ctx context.Context, log *slog.Logger, rollbackID, text string) {
+	r.mu.Lock()
+	th, ok := r.threads[rollbackID]
+	r.mu.Unlock()
+	if ok {
+		r.notify(ctx, log, th, text)
+		return
+	}
+	r.notifyRollback(ctx, log, rollbackID, text)
 }
 
 func (r *Rollback) takeThread(rollbackID string) (thread, bool) {

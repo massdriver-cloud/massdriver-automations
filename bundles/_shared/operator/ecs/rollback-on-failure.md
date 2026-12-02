@@ -6,8 +6,11 @@ templating: mustache
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
 - **Events in:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}rollback-on-failure.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/rollback-on-failure/hooks/massdriver, from the event destination `{{params.md_metadata.name_prefix}}`
-- **Opt-in attribute:** `{{#params.config.attribute.key}}{{params.config.attribute.key}}{{/params.config.attribute.key}}{{^params.config.attribute.key}}autorollback{{/params.config.attribute.key}}={{#params.config.attribute.value}}{{params.config.attribute.value}}{{/params.config.attribute.value}}{{^params.config.attribute.value}}true{{/params.config.attribute.value}}`
+- **Policy attribute:** `{{#params.config.attribute.key}}{{params.config.attribute.key}}{{/params.config.attribute.key}}{{^params.config.attribute.key}}autorollback{{/params.config.attribute.key}}` = `manual`, `propose`, or `auto`
+- **Guard allows deletes and replacements:** {{#params.config.guard.allow_replace}}yes, on every instance{{/params.config.guard.allow_replace}}{{^params.config.guard.allow_replace}}no{{#params.config.guard.allow_replace_attribute}}, except on instances with `{{params.config.guard.allow_replace_attribute}}=true`{{/params.config.guard.allow_replace_attribute}}{{/params.config.guard.allow_replace}}
 - **Posts to:** {{#params.config.slack.channel}}`#{{params.config.slack.channel}}`{{/params.config.slack.channel}}{{^params.config.slack.channel}}no Slack channel{{/params.config.slack.channel}}
+
+> **Note:** `{{#params.config.attribute.key}}{{params.config.attribute.key}}{{/params.config.attribute.key}}{{^params.config.attribute.key}}autorollback{{/params.config.attribute.key}}` is a custom attribute you create in your organization. Massdriver doesn't define it; this automation reads it. The key is the **Policy attribute** setting.
 
 ## Read the logs
 
@@ -21,21 +24,33 @@ aws logs tail /ecs/$SVC --region {{dependencies.ecs_cluster.region}} --since 30m
 
 Lines from the `files` stream come from the helper that writes the settings to disk before the automation starts.
 
+
 ## A failed deploy wasn't rolled back
 
-- **Not opted in:** set the opt-in attribute on the instance's component. It must be a custom attribute at the component scope first.
+- **Not opted in:** the instance's component needs the policy attribute set to `manual`, `propose`, or `auto`. Any other value, such as `true`, does nothing. The attribute must be a component custom attribute first.
+- **The policy is `manual` or `propose`:** that is the policy working. `manual` only posts a link; `propose` waits for a person.
 - **The failed deploy was itself a rollback:** that needs a person. A notice is posted and nothing else happens.
 - **Another deployment was pending, approved or running**, or a newer provision already completed.
 - **No completed provision:** there is nothing to go back to.
-- **A Massdriver API error:** Massdriver sends the event again, and the retry approves the earlier proposal.
+- **A Massdriver API error:** Massdriver sends the event again, and the retry uses the earlier proposal.
 
 ## The rollback waits for approval
 
-With separation of duty on, the service account can't approve its own proposal. A person approves it in Massdriver.
+The notice in Slack, and the **Rollback** result on the failed deployment, say why. Approve the proposal in Massdriver after you read the reason.
+
+- **The plan deletes or replaces resources:** the notice lists them. Check that losing them is fine, then approve. To let `auto` approve these, turn on **Allow deletes and replacements**, or set the allow attribute to `true` on the instance.
+- **The bundle version or a dependency changed:** Massdriver plans with the instance's current version and dependencies, so the plan can't show what the rollback does. The automation doesn't plan it.
+- **The plan failed, was aborted, or has no OpenTofu plan summary** (a Helm bundle, for example): open the plan deployment in the History tab.
+- **Separation of duty:** the service account can't approve its own proposal. A person approves it.
+- **The plan's logs could not be read:** the automation retries for 15 minutes after the plan ends, then leaves the proposal.
+
+## The rollback plan never finished
+
+`auto` waits for the plan deployment's completed, failed or aborted event. Look for `rollback plan started` in the logs, and find the plan deployment in the instance's History tab. If the event was dropped, approve or reject the proposal yourself.
 
 ## After a rollback
 
-The instance is pinned to the old bundle version, with the old params saved. Data and changes made outside Massdriver are not rolled back. To move forward, set the instance's version and params and deploy.
+The instance is pinned to the old bundle version, with the old params saved. Data and changes made outside Massdriver are not rolled back. The rollback plans again when it runs, so it can differ from the guard's plan if the cloud changed in between. To move forward, set the instance's version and params and deploy.
 
 ## The task won't start or keeps restarting
 

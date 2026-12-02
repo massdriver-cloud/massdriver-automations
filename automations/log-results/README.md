@@ -76,7 +76,7 @@ rules:
 | `actions` | every action in `actions` | The deployment actions this rule reads. |
 | `detect` | none | A regular expression that must match a line of the logs, or the rule writes nothing. |
 | `patterns` | | Required. Regular expressions in [Go RE2 syntax](https://github.com/google/re2/wiki/Syntax), each matched against every line. Named groups, `(?P<name>...)`, are the captures. |
-| `mode` | `last` | Which match gives each capture its value. `last`: the last match. `first`: the first match. `sum`: whole numbers add up across matches, such as the plans of a bundle's steps; text keeps the last match. |
+| `mode` | `last` | Which match gives each capture its value. `last`: the last match. `first`: the first match. `sum`: whole numbers add up across matches, such as the plans of a bundle's steps; text keeps the last match. `all`: a list of every match, in log order, such as each resource line of a plan. |
 | `key` | | Required. The key under `results.prefix`. Letters, digits, `_`, `.`, `/`, and `-`. |
 | `label` | the rule's name | The name of the row in **Deployment metadata**. |
 | `format` | `json` | `json` or `text`. |
@@ -134,11 +134,21 @@ rules:
       - (?P<tool>OpenTofu|Terraform) has been successfully initialized
       - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
       - (?P<no_changes>No changes\.)
-    mode: sum
+      - '^\s*# (?P<address>\S.*?)(?: is tainted, so)? (?P<verb>will be created|will be updated in-place|will be destroyed|must be replaced|will be replaced, as requested)$'
+    mode: all
     key: changes/src
     label: OpenTofu changes
     value: >-
-      {tool: (.tool | ascii_downcase), add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}
+      {"will be created": "create", "will be updated in-place": "update", "will be destroyed": "delete",
+       "must be replaced": "replace", "will be replaced, as requested": "replace"} as $actions
+      | def total: (. // []) | add // 0;
+      ([range(.address | length) as $i | {address: .address[$i], action: $actions[.verb[$i]]}]
+       | unique | sort_by(.action | IN("delete", "replace") | not)) as $resources
+      | {tool: (.tool[0] | ascii_downcase), add: (.add | total), change: (.change | total),
+         destroy: (.destroy | total)}
+        + (if $resources == [] then {} else
+             {replace: ($resources | map(select(.action == "replace")) | length), resources: $resources[:50]}
+           end)
 
   - name: checkov
     detect: 'Passed checks: \d+'
@@ -157,8 +167,12 @@ On a `PROVISION` with Checkov, these write:
 | Key | Value |
 |---|---|
 | `md/v1/step/src` | `{"tool": "opentofu", "action": "apply", "status": "succeeded", "message": "Apply complete! Resources: 2 added, 1 changed, 0 destroyed."}` |
-| `md/v1/changes/src` | `{"tool": "opentofu", "add": 2, "change": 1, "destroy": 0}` |
+| `md/v1/changes/src` | `{"tool": "opentofu", "add": 2, "change": 1, "destroy": 0, "replace": 0, "resources": [{"address": "aws_s3_bucket.logs", "action": "create"}, ...]}` |
 | `md/v1/compliance/src` | `{"tool": "checkov", "tool_version": "3.2.469", "passed": 36, "failed": 2, "skipped": 4}` |
+
+`opentofu-changes` lists each resource the plan changes, deletes and replacements first, up to the widget's 50.
+[rollback-on-failure](../rollback-on-failure) reads plans with this rule from `config.example.yaml`, so its guard sees
+a plan as this widget shows it.
 
 OpenTofu prints its version only with `TF_LOG` set, such as the provisioner's `log_level: INFO`, so `tool_version`
 is often absent. On a failed deployment, `message` is the last `Error:` line.

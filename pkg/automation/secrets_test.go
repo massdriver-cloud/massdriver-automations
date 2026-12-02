@@ -169,7 +169,7 @@ func TestLogsAndSpansNeverHoldSecrets(t *testing.T) {
 		"id": "evt-rollback", "type": "deployment.failed", "subject": "mri:acme:api:prod:deployment:d1",
 		"data": map[string]any{
 			"entity":     map[string]any{"id": "d1", "rollback_of_deployment_id": "d0"},
-			"attributes": map[string]any{"md-instance": "api-prod-db", "autorollback": "true"},
+			"attributes": map[string]any{"md-instance": "api-prod-db", "autorollback": "auto"},
 			"metadata":   map[string]any{"deployment_action": "PROVISION"},
 		},
 	})
