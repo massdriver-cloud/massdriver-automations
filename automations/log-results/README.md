@@ -267,7 +267,7 @@ Or with Docker:
 
 ```bash
 docker run --rm -i -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 test log-results -action PLAN < deploy.log
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 test log-results -action PLAN < deploy.log
 ```
 
 ```text
@@ -332,7 +332,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_LOG_RESULTS=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run log-results
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run log-results
 ```
 
 ## Limits

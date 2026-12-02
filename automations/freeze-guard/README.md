@@ -245,7 +245,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_SIGNING_SECRET_FREEZE_GUARD=whsec_... \
   -e FREEZE_ADMIN_TOKEN=... \
   -e SLACK_BOT_TOKEN=xoxb-... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run freeze-guard
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run freeze-guard
 ```
 
 The config file is read at start. Restart the service after you change it. When you remove or rename a window,

@@ -162,7 +162,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM=whsec_... \
   -e MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run
 ```
 
 `run` starts every automation in the config file. `run autodeploy-downstream` starts only the ones it names, and
@@ -387,7 +387,7 @@ Or with Docker:
 docker run --rm -p 8080:8080 \
   -v "$PWD/automations/autodeploy-downstream/config.example.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID -e MASSDRIVER_API_KEY -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run
 ```
 
 To run more automations, put their sections in one file. The process listens on port 8080. Set `PORT` to change

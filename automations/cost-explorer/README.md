@@ -81,7 +81,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_SIGNING_SECRET_COST_EXPLORER=whsec_... \
   -e COST_EXPLORER_PASSWORD=... \
   -e STATE_DIR=/state \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run cost-explorer
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run cost-explorer
 ```
 
 Open `http://localhost:8080/cost-explorer/` and sign in as `massdriver`.

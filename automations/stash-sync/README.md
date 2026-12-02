@@ -268,7 +268,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_STASH_SYNC=whsec_... \
   -e AWS_REGION=us-east-1 \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run stash-sync
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run stash-sync
 ```
 
 ## Limits

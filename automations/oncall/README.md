@@ -141,7 +141,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_ONCALL=whsec_... \
   -e PAGERDUTY_TOKEN=... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run oncall
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run oncall
 ```
 
 ## Limits

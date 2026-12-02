@@ -155,7 +155,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run rollback-on-failure
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run rollback-on-failure
 ```
 
 ## Limits
