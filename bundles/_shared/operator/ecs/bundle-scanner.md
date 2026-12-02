@@ -13,6 +13,8 @@ templating: mustache
 {{/params.config.result_attribute}}
 - **Posts to:** {{#params.config.slack.channel}}`#{{params.config.slack.channel}}`{{/params.config.slack.channel}}{{^params.config.slack.channel}}the logs only{{/params.config.slack.channel}}
 
+> **Note:** {{#params.config.result_attribute}}`{{params.config.result_attribute}}` is a custom attribute you create in your organization at the repo scope. Massdriver doesn't define it; this automation writes it.{{/params.config.result_attribute}}{{^params.config.result_attribute}}A result attribute is a custom attribute you create in your organization at the repo scope. Massdriver doesn't define it; this automation writes it.{{/params.config.result_attribute}}
+
 ## Read the logs
 
 The service name is cut short to fit AWS limits, so look it up:

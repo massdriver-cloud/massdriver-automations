@@ -88,8 +88,9 @@ params:
               downstream:
                 type: object
                 title: Dependent attributes
-                description: Attributes that a dependent must have to deploy, such as `autodeploy` = `true`. Separate
-                  values with commas to match any of them, such as `api, web`.
+                description: Attributes that a dependent must have to deploy, such as `autodeploy` = `true`. `autodeploy`
+                  is a custom attribute you create; Massdriver doesn't define it. Separate values with commas to match
+                  any of them, such as `api, web`.
                 default: {}
                 additionalProperties:
                   type: string

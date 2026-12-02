@@ -7,6 +7,11 @@ The repository comes from the `github_repo` attribute, in the form `owner/name`.
 projects, environments, and components, and every instance below them gets them. Declare `github_repo` as a
 custom attribute at the component scope, with one value for each repository, and set it on each component.
 
+> [!NOTE]
+> `github_repo` and `github_ref` are custom attributes you create in your organization. Massdriver doesn't
+> define them; this automation reads them. Use any keys you like and set `github.repo_attribute` and
+> `github.ref_attribute` to match.
+
 For each Massdriver deployment, the automation creates one GitHub deployment and adds a status at each step:
 
 | Massdriver event | GitHub deployment status |

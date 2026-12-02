@@ -2,6 +2,8 @@ autodeploy-downstream:
   # The apps opt in with autodeploy=true on their components, so
   # they pick up a changed database, queue or bucket without someone redeploying
   # them by hand.
+  #
+  # autodeploy is a custom attribute Tendwell created. Massdriver doesn't define it; this automation reads it.
   rules:
     # Dev follows its dependencies right away.
     - name: dev-cascade

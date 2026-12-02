@@ -50,6 +50,10 @@ official, `website` and `aws-ecs-cluster` are examples in this repo, and `aws-ia
 An attribute value with commas, such as `api, web`, matches any of its values, where the config file accepts a
 list: the attributes of autodeploy-downstream rules, chaos-monkey's match, drift checks, freeze-guard windows, upgrade-train stages, stale-proposals' match, exclude, and mentions, and params-to-git mappings.
 
+> [!NOTE]
+> Attribute keys in the settings, such as `autodeploy`, `autorollback`, `chaos`, `github_repo`, or `status_hidden`,
+> are custom attributes you create in your organization. Massdriver doesn't define them; the automations read them.
+
 ## Kubernetes
 
 Depends on a [`massdriver-kubernetes-cluster`](https://github.com/massdriver-cloud/massdriver-resource-types/tree/main/massdriver-kubernetes-cluster).

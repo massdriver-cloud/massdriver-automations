@@ -47,6 +47,11 @@ The impact of an alarm and of a down stash health comes from, in order:
 The site shows only instances that are `PROVISIONED` or `FAILED`. It hides instances that are `INITIALIZED` or
 `DECOMMISSIONED`, and instances with the attribute `status_hidden=true`.
 
+> [!NOTE]
+> `status_impact`, `status_hidden`, and `status_title` are custom attributes you create in your organization.
+> Massdriver doesn't define them; this automation reads them. Use any keys you like and set `attributes.impact`,
+> `attributes.hidden`, and `attributes.title` to match.
+
 An incident opens when a row becomes degraded or worse, and resolves when the row is operational or under
 maintenance again. Uptime counts partial and major outages as downtime. Degraded performance and maintenance
 are not downtime.

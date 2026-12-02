@@ -72,7 +72,8 @@ params:
             repo_attribute:
               type: string
               title: Repository attribute
-              description: The instance attribute that names the repository, as `owner/name`.
+              description: The instance attribute that names the repository, as `owner/name`. A custom attribute you create;
+                Massdriver doesn't define it.
               default: github_repo
             ref_attribute:
               type: string

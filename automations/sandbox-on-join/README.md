@@ -8,6 +8,10 @@ The fork gets two attributes:
 - `owner=<email>`, the email of the person
 - `sandbox=true`
 
+> [!NOTE]
+> `owner` and `sandbox` are custom attributes, not Massdriver features. This automation sets them on each fork,
+> and the event destination reads `sandbox`. See [Configuration](#configuration) for when you must create them first.
+
 The fork identifier comes from the local part of the email, lowercased, with every character other than `a-z`
 and `0-9` removed, and cut to 20 characters. `Sam.Lee@example.com` in project `api` gets `api-samlee`. When the
 project already has that environment, the next free one of `samlee2` to `samlee99` is used.

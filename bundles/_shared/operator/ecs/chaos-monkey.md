@@ -9,6 +9,8 @@ templating: mustache
 - **Runs on:** `{{dependencies.ecs_cluster.name}}`, {{dependencies.ecs_cluster.region}}
 - **Image:** `{{params.image.repository}}:{{params.image.tag}}`
 
+> **Note:** Keys in **Match** other than `md-` ones, such as `chaos`, are custom attributes you create in your organization. Massdriver doesn't define them; this automation reads them.
+
 ## Stop it now
 
 Turn the automation off without losing its settings: set **Mode** to `plan`, or clear **Schedule**, and deploy. To stop it outright, decommission this instance; nothing else depends on it.

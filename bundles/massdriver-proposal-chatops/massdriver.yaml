@@ -86,7 +86,8 @@ params:
             channel_attribute:
               type: string
               title: Channel attribute
-              description: An instance attribute whose value names the channel for its proposals.
+              description: An instance attribute whose value names the channel for its proposals. A custom attribute you
+                create; Massdriver doesn't define it.
               examples:
               - slack_channel
             allowed_users:

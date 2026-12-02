@@ -19,6 +19,10 @@ Set `result_attribute` to record the result on the bundle's repo as the attribut
 `<key>=failed`. The automation keeps the repo's other attributes. A scan that cannot finish does not change the
 attribute.
 
+> [!NOTE]
+> The key, such as `iac_scan`, is a custom attribute you create in your organization at the repo scope.
+> Massdriver doesn't define it; this automation writes it. Use any key you like and set `result_attribute` to match.
+
 The attribute is on the repo, not on the bundle version, so it shows the result of the newest scanned version
 only. Bundle versions do not carry attributes of their own. Repo attributes do not cascade to instances, so a
 policy on `instance:deploy` cannot use the attribute to block a deploy of a failed version. Use the attribute to

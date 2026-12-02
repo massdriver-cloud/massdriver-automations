@@ -11,6 +11,8 @@ templating: mustache
   - {{name}}: {{#action}}`{{action}}`{{/action}}{{^action}}`deploy`{{/action}}
 {{/params.config.rules}}
 
+> **Note:** `autodeploy` is a custom attribute you create in your organization. Massdriver doesn't define it; this automation reads it, as do any other keys in a rule's `downstream`.
+
 ## Read the logs
 
 The service name is cut short to fit AWS limits, so look it up:

@@ -374,6 +374,8 @@ params:
         attributes:
           type: object
           title: Instance attributes
+          description: Custom attributes you create in your organization. Massdriver doesn't define them; the status page
+            reads them.
           properties:
             title:
               type: string

@@ -150,6 +150,11 @@ rollback-on-failure:
     channel: "#deploys"
 ```
 
+> [!NOTE]
+> `autodeploy` here, and keys such as `autorollback`, `chaos`, and `status_hidden` in other automations, are custom
+> attributes you create in your organization. Massdriver doesn't define them; the automations read them. Use any
+> keys you like and set them in each automation's config.
+
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \

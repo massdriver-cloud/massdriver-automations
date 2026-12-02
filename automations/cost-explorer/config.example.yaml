@@ -7,7 +7,8 @@ cost-explorer:
   title: Acme cloud costs
 
   # Instance attributes to group and filter by, in this order. "bundle" is the bundle name. Only these attributes
-  # reach the browser. Default: md-project, md-environment, md-component, bundle.
+  # reach the browser. Default: md-project, md-environment, md-component, bundle. team and cost_center are
+  # custom attributes you create in your organization; Massdriver doesn't define them.
   dimensions: [md-project, md-environment, md-component, bundle, team, cost_center]
 
   # How often to read the costs of every instance. A completed provision or decommission also reads them, 30

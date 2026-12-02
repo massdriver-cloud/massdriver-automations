@@ -198,7 +198,8 @@ def automations(k8s):
                           message={"pattern": "Must be lowercase letters, numbers, and hyphens."}),
                 "downstream": values_map("Dependent attributes",
                                          "Attributes that a dependent must have to deploy, such as `autodeploy` = "
-                                         "`true`."),
+                                         "`true`. `autodeploy` is a custom attribute you create; Massdriver "
+                                         "doesn't define it."),
                 "upstream": values_map("Upstream attributes",
                                        "Attributes that the instance that deployed must have. Empty matches every "
                                        "instance."),
@@ -427,7 +428,8 @@ def automations(k8s):
         config=obj("GitHub", {
             "github": obj("GitHub", {
                 "repo_attribute": s("Repository attribute", "The instance attribute that names the repository, as "
-                                    "`owner/name`.", default="github_repo"),
+                                    "`owner/name`. A custom attribute you create; Massdriver doesn't define it.",
+                                    default="github_repo"),
                 "ref_attribute": s("Ref attribute", "The instance attribute that names the ref. Without it, the "
                                    "deployment uses the default branch.", default="github_ref"),
                 "environment_name": choice("GitHub environment",
@@ -614,7 +616,8 @@ def automations(k8s):
                 "channel": s("Channel", "The channel for proposals. Invite the app to a private channel.",
                              default="#deploys", **CHANNEL),
                 "channel_attribute": s("Channel attribute", "An instance attribute whose value names the channel "
-                                       "for its proposals.", examples=["slack_channel"]),
+                                       "for its proposals. A custom attribute you create; Massdriver doesn't "
+                                       "define it.", examples=["slack_channel"]),
                 "allowed_users": arr("Allowed users", s("Slack user ID", pattern="^[UW][A-Z0-9]+$",
                                                         message={"pattern": "Must be a Slack user ID, such as "
                                                                             "U012ABCDEF."}),
@@ -896,7 +899,8 @@ def automations(k8s):
                 "hidden": s("Hidden attribute", "`true` hides the instance.", default="status_hidden"),
                 "impact": s("Impact attribute", "Sets the impact of the instance's alarms.",
                             default="status_impact"),
-            }),
+            }, "Custom attributes you create in your organization. Massdriver doesn't define them; the status page "
+               "reads them."),
             "output_dir": s("Output directory", "Writes the static site here after each change, to serve or sync "
                             "elsewhere. Empty writes no files.", pattern="^(/.+)?$"),
         }, required=["site", "pages"]),

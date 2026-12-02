@@ -10,6 +10,8 @@ templating: mustache
 - **Who can approve:** {{#params.config.slack.allowed_users}}`{{.}}` {{/params.config.slack.allowed_users}}{{^params.config.slack.allowed_users}}anyone in the channel{{/params.config.slack.allowed_users}}
 - **Slack interactions:** https://{{#params.ingress.host}}{{params.ingress.host}}{{/params.ingress.host}}{{^params.ingress.host}}{{#dependencies.ecs_cluster.zone}}proposal-chatops.{{dependencies.ecs_cluster.zone.domain}}{{/dependencies.ecs_cluster.zone}}{{/params.ingress.host}}/proposal-chatops/slack/interactions
 
+> **Note:** A channel attribute, such as `slack_channel`, is a custom attribute you create in your organization. Massdriver doesn't define it; this automation reads it.
+
 ## Read the logs
 
 The service name is cut short to fit AWS limits, so look it up:

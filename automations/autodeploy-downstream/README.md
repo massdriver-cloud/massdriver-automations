@@ -6,6 +6,11 @@ deployments for review in place of running them.
 
 ![Results of a Visits deployment in Tendwell development: autodeploy-downstream started it and it succeeded, with the OpenTofu apply result below](deployment-results.png)
 
+> [!NOTE]
+> `autodeploy` is a custom attribute you create in your organization. Massdriver doesn't define it; this
+> automation reads it. Use any key you like and name it in a rule's `downstream`. See
+> [Declare the attributes](#declare-the-attributes).
+
 Set the attribute on a component to opt that component in across every environment. Set it on an
 environment or a project to opt in everything below it.
 

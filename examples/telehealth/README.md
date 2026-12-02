@@ -27,4 +27,9 @@ CONFIG_FILE=config.yaml massdriver-automations run
 | [stash-sync-steady](stash-sync-steady.yaml) | Healthy traffic and usage on every billing-dev instance. |
 | [router](router.yaml) | Prints deploys, proposals, alarms, and team changes to the terminal, in color. |
 
+> [!NOTE]
+> `autodeploy` and `autorollback` are custom attributes Tendwell created in its organization. Massdriver doesn't
+> define them; the automations read them. Tendwell sets `autodeploy=true` and `autorollback=auto` on its app
+> components.
+
 The tests load every file here, so they stay valid.

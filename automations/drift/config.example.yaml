@@ -19,7 +19,8 @@ drift:
       schedule: "0 6 * * *"
       # An IANA zone for the schedule. Default: UTC.
       timezone: America/Chicago
-      # Effective attributes of the instances to plan. A list matches any of its values.
+      # Effective attributes of the instances to plan. A list matches any of its values. team is a custom
+      # attribute you create in your organization; Massdriver doesn't define it.
       match:
         md-environment: prod
         team: [payments, billing]
