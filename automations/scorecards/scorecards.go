@@ -29,19 +29,19 @@ const jobTimeout = 5 * time.Minute
 const (
 	FactDelivery    = "delivery"
 	FactReliability = "reliability"
-	FactCurrency    = "currency"
+	FactFreshness   = "freshness"
 	FactPending     = "pending"
 	FactParity      = "parity"
 	FactOwnership   = "ownership"
 )
 
-var facts = []string{FactDelivery, FactReliability, FactCurrency, FactPending, FactParity, FactOwnership}
+var facts = []string{FactDelivery, FactReliability, FactFreshness, FactPending, FactParity, FactOwnership}
 
 // The keys with the default prefix.
 const (
 	KeyDelivery    = massdriver.DefaultResultPrefix + "/" + FactDelivery
 	KeyReliability = massdriver.DefaultResultPrefix + "/" + FactReliability
-	KeyCurrency    = massdriver.DefaultResultPrefix + "/" + FactCurrency
+	KeyFreshness   = massdriver.DefaultResultPrefix + "/" + FactFreshness
 	KeyPending     = massdriver.DefaultResultPrefix + "/" + FactPending
 	KeyParity      = massdriver.DefaultResultPrefix + "/" + FactParity
 	KeyOwnership   = massdriver.DefaultResultPrefix + "/" + FactOwnership
@@ -381,9 +381,9 @@ func (s *Scorecards) facts(ctx context.Context, now time.Time, inst *Instance) m
 			tags = append(tags, dev...)
 		}
 		if err != nil {
-			failed("currency", err)
-		} else if c, ok := currency(now, inst.DeployedVersion, tags); ok {
-			out[s.cfg.key(FactCurrency)] = c
+			failed("freshness", err)
+		} else if c, ok := freshness(now, inst.DeployedVersion, tags); ok {
+			out[s.cfg.key(FactFreshness)] = c
 		}
 	}
 
@@ -649,7 +649,7 @@ func (s *Scorecards) ownership(ctx context.Context) error {
 // instanceKeys are the keys that scorecards writes on an instance: its facts, and the scorecards in cards, or
 // every scorecard when cards is nil.
 func (s *Scorecards) instanceKeys(cards []*ScorecardConfig) []string {
-	keys := []string{s.cfg.key(FactDelivery), s.cfg.key(FactReliability), s.cfg.key(FactCurrency),
+	keys := []string{s.cfg.key(FactDelivery), s.cfg.key(FactReliability), s.cfg.key(FactFreshness),
 		s.cfg.key(FactPending)}
 	if cards == nil {
 		for i := range s.cfg.Scorecards {

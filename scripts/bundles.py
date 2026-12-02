@@ -715,7 +715,7 @@ def automations(k8s):
         title="Scorecards",
         description="Scores instances against scorecards of jq checks over stash results and the API, rolls the "
                     "scores up to environments and projects, and writes the facts they use: delivery, "
-                    "reliability, currency, pending changes, parity, and ownership.",
+                    "reliability, freshness, pending changes, parity, and ownership.",
         config=s("Settings (YAML)", f"The YAML config of scorecards. See the [scorecards README]"
                  f"({README.format('scorecards')}).",
                  default="interval: 1h\nscorecards:\n  - name: production-readiness\n"

@@ -41,7 +41,7 @@ parity:
 		seen[w.Scope.Kind+" "+w.Key] = true
 	}
 	card := "md/v1/scorecard/production-readiness"
-	for _, want := range []string{"instance " + KeyDelivery, "instance " + KeyReliability, "instance " + KeyCurrency,
+	for _, want := range []string{"instance " + KeyDelivery, "instance " + KeyReliability, "instance " + KeyFreshness,
 		"instance " + KeyPending, "environment " + KeyParity, "environment " + KeyOwnership, "project " + KeyOwnership,
 		"instance " + card, "environment " + card, "project " + card} {
 		if !seen[want] {

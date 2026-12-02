@@ -1,6 +1,6 @@
 name: massdriver-scorecards-ecs
 description: 'Scores instances against scorecards of jq checks over stash results and the API, rolls the scores up to
-  environments and projects, and writes the facts they use: delivery, reliability, currency, pending changes, parity,
+  environments and projects, and writes the facts they use: delivery, reliability, freshness, pending changes, parity,
   and ownership. Runs on Amazon ECS with Fargate, with an event destination that sends it only the events it uses.'
 source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-scorecards-ecs
 version: 0.1.0

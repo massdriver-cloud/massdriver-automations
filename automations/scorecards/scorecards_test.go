@@ -121,10 +121,10 @@ func TestDeploymentEventWritesFactsAndScores(t *testing.T) {
 	if !reflect.DeepEqual(delivery, want) {
 		t.Errorf("delivery = %v\nwant %v", delivery, want)
 	}
-	currency := e.decode(t, "instance", "billing-prod-app", KeyCurrency)
+	freshness := e.decode(t, "instance", "billing-prod-app", KeyFreshness)
 	if want := map[string]any{"tool": "scorecards", "version": "1.2.0", "latest": "1.3.0", "behind": float64(1),
-		"latest_published_at": "2026-11-17T12:00:00Z", "days_behind": float64(10)}; !reflect.DeepEqual(currency, want) {
-		t.Errorf("currency = %v", currency)
+		"latest_published_at": "2026-11-17T12:00:00Z", "days_behind": float64(10)}; !reflect.DeepEqual(freshness, want) {
+		t.Errorf("freshness = %v", freshness)
 	}
 	pending := e.decode(t, "instance", "billing-prod-app", KeyPending)
 	if want := map[string]any{"tool": "scorecards", "changed": false, "deployed_at": "2026-11-26T12:05:00Z"}; !reflect.DeepEqual(pending, want) {
@@ -344,7 +344,7 @@ func TestOtherEventsQueueTheirWork(t *testing.T) {
 	app := prodApp(e)
 	repo, _ := json.Marshal(map[string]any{"name": "aws-ecs-service"})
 	e.handle(t, automation.Event{ID: "r", Type: "repo.published", Data: automation.EventData{Entity: repo}})
-	if _, ok := e.md.value("instance", app.ID, KeyCurrency); !ok {
+	if _, ok := e.md.value("instance", app.ID, KeyFreshness); !ok {
 		t.Error("repo.published did not compute the instance")
 	}
 
@@ -362,8 +362,8 @@ func TestFailedFactIsSkippedAndTheRestIsWritten(t *testing.T) {
 	app := prodApp(e)
 	e.md.failing["Tags"] = errors.New("timeout")
 	e.handle(t, deployed(app.ID))
-	if _, ok := e.md.value("instance", app.ID, KeyCurrency); ok {
-		t.Error("currency was written")
+	if _, ok := e.md.value("instance", app.ID, KeyFreshness); ok {
+		t.Error("freshness was written")
 	}
 	for _, key := range []string{KeyDelivery, KeyReliability, KeyPending, "md/v1/scorecard/production-readiness"} {
 		if _, ok := e.md.value("instance", app.ID, key); !ok {
@@ -601,7 +601,7 @@ func TestDecommissionDeletesWhatNoLongerApplies(t *testing.T) {
 
 	app.Status = "DECOMMISSIONED"
 	e.handle(t, deployed(app.ID))
-	for _, key := range []string{card, KeyDelivery, KeyReliability, KeyCurrency, KeyPending} {
+	for _, key := range []string{card, KeyDelivery, KeyReliability, KeyFreshness, KeyPending} {
 		if _, ok := e.md.value("instance", app.ID, key); ok {
 			t.Errorf("%s is still on the instance", key)
 		}

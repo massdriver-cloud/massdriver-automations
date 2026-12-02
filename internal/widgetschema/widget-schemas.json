@@ -446,7 +446,7 @@
       }
     }
   ],
-  "md/v1/currency": [
+  "md/v1/freshness": [
     {
       "scope": "instance",
       "format": "json",

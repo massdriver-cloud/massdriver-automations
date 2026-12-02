@@ -69,31 +69,31 @@ func TestReliabilityFromAlarmChanges(t *testing.T) {
 	}
 }
 
-func TestCurrency(t *testing.T) {
+func TestFreshness(t *testing.T) {
 	tags := []Tag{{Tag: "2.0.0", CreatedAt: ago(2 * day)}, {Tag: "1.10.0", CreatedAt: ago(9 * day)},
 		{Tag: "1.9.0", CreatedAt: ago(20 * day)}}
-	c, ok := currency(now, "1.9.0", tags)
+	c, ok := freshness(now, "1.9.0", tags)
 	days := 9
-	if !ok || !reflect.DeepEqual(c, Currency{Tool: "scorecards", Version: "1.9.0", Latest: "2.0.0", Behind: 2,
+	if !ok || !reflect.DeepEqual(c, Freshness{Tool: "scorecards", Version: "1.9.0", Latest: "2.0.0", Behind: 2,
 		LatestPublishedAt: "2026-11-25T12:00:00Z", DaysBehind: &days}) {
-		t.Errorf("currency = %+v", c)
+		t.Errorf("freshness = %+v", c)
 	}
-	if c, _ := currency(now, "2.0.0", tags); c.Behind != 0 || *c.DaysBehind != 0 {
+	if c, _ := freshness(now, "2.0.0", tags); c.Behind != 0 || *c.DaysBehind != 0 {
 		t.Errorf("current = %+v", c)
 	}
-	if c, _ := currency(now, "2.0.0-dev.20261101T000000Z", tags); c.Behind != 1 {
+	if c, _ := freshness(now, "2.0.0-dev.20261101T000000Z", tags); c.Behind != 1 {
 		t.Errorf("pre-release = %+v", c)
 	}
 	dev := []Tag{{Tag: "1.0.0", CreatedAt: ago(10 * day)}, {Tag: "1.0.0-dev.20261120T000000Z", CreatedAt: ago(7 * day)},
 		{Tag: "1.0.0-dev.20261124T000000Z", CreatedAt: ago(3 * day)}, {Tag: "1.0.0-dev.20261126T000000Z", CreatedAt: ago(day)}}
 	days = 3
-	if c, _ := currency(now, "1.0.0-dev.20261120T000000Z", dev); !reflect.DeepEqual(c, Currency{Tool: "scorecards",
+	if c, _ := freshness(now, "1.0.0-dev.20261120T000000Z", dev); !reflect.DeepEqual(c, Freshness{Tool: "scorecards",
 		Version: "1.0.0-dev.20261120T000000Z", Latest: "1.0.0-dev.20261126T000000Z", Behind: 2,
 		LatestPublishedAt: "2026-11-26T12:00:00Z", DaysBehind: &days}) {
 		t.Errorf("development build = %+v", c)
 	}
-	if _, ok := currency(now, "", tags); ok {
-		t.Error("never deployed has currency")
+	if _, ok := freshness(now, "", tags); ok {
+		t.Error("never deployed has freshness")
 	}
 }
 
