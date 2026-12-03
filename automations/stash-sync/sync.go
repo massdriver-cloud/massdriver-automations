@@ -127,6 +127,11 @@ func evaluate(ctx context.Context, r rule, sources map[string]Source) (any, stri
 		v, err = *m.Default, nil
 	}
 	if errors.Is(err, ErrAlarmNotFound) && m.Key == healthKey && m.Field == healthField && len(m.Text) > 0 {
+		alarm := ""
+		if q, ok := r.query.(*CloudWatchQuery); ok {
+			alarm = q.Alarm
+		}
+		slog.WarnContext(ctx, "alarm not found; health is unknown", "alarm", alarm)
 		return unknownHealth, unknownColor, nil
 	}
 	if err != nil {
