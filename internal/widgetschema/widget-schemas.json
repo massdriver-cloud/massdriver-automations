@@ -138,7 +138,7 @@
       }
     }
   ],
-  "md/v1/compliance/{step}": [
+  "md/v1/compliance/{step}/{tool}": [
     {
       "scope": "deployment",
       "format": "json",
@@ -172,6 +172,29 @@
           "skipped": {
             "type": "integer",
             "minimum": 0
+          },
+          "level": {
+            "type": "object",
+            "required": [
+              "error",
+              "warning",
+              "note"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "warning": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "note": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           },
           "severity": {
             "type": "object",

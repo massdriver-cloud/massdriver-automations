@@ -35,7 +35,7 @@ scorecards:
           pass: .commit != null
         # log-results counts the Checkov checks of the latest provision.
         - id: checkov-clean
-          stash: {key: md/v1/compliance/src, scope: deployment}
+          stash: {key: md/v1/compliance/src/checkov, scope: deployment}
           pass: .failed == 0
         - id: tests-passed
           stash: {key: md/v1/tests, scope: deployment}

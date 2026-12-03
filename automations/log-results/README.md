@@ -106,8 +106,8 @@ total the steps, or give each bundle a rule with `match: {md-repo: <bundle>}` an
 ## Examples
 
 The examples write keys in the shapes of the proposed deployment results: `step/<step>` for how a step ran,
-`changes/<step>` for what a plan changes, and `compliance/<step>` for a scanner's findings, each with a `tool`
-field. They use `src`, the step name of most bundles.
+`changes/<step>` for what a plan changes, and `compliance/<step>/<tool>` for a scanner's findings, each with a
+`tool` field. They use `src`, the step name of most bundles.
 
 ### OpenTofu and Terraform
 
@@ -158,7 +158,7 @@ log-results:
         - 'By (?:Prisma Cloud|bridgecrew\.io) \| version: (?P<tool_version>\d+\.\d+\.\d+)'
         - 'Passed checks: (?P<passed>\d+), Failed checks: (?P<failed>\d+), Skipped checks: (?P<skipped>\d+)'
       mode: sum
-      key: compliance/src
+      key: compliance/src/checkov
       label: Checkov
       value: >-
         {tool: "checkov", tool_version, passed, failed, skipped} | with_entries(select(.value != null))
@@ -170,7 +170,7 @@ On a `PROVISION` with Checkov, these write:
 |---|---|
 | `md/v1/step/src` | `{"tool": "opentofu", "action": "apply", "status": "succeeded", "message": "Apply complete! Resources: 2 added, 1 changed, 0 destroyed."}` |
 | `md/v1/changes/src` | `{"tool": "opentofu", "add": 2, "change": 1, "destroy": 0, "replace": 0, "resources": [{"address": "aws_s3_bucket.logs", "action": "create"}, ...]}` |
-| `md/v1/compliance/src` | `{"tool": "checkov", "tool_version": "3.2.469", "passed": 36, "failed": 2, "skipped": 4}` |
+| `md/v1/compliance/src/checkov` | `{"tool": "checkov", "tool_version": "3.2.469", "passed": 36, "failed": 2, "skipped": 4}` |
 
 `opentofu-changes` lists each resource the plan changes, deletes and replacements first, up to the widget's 50.
 [rollback-on-failure](../rollback-on-failure) reads plans with this rule from `config.example.yaml`, so its guard sees
@@ -275,11 +275,11 @@ docker run --rm -i -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:
 ```
 
 ```text
-RULE              KEY                   FORMAT  LABEL             VALUE
-opentofu-step     md/v1/step/src        json    OpenTofu step     {"action":"plan","message":"No changes.","status":"succeeded","tool":"opentofu","tool_version":"1.10.6"}
-opentofu-changes  md/v1/changes/src     json    OpenTofu changes  {"add":0,"change":0,"destroy":0,"tool":"opentofu"}
-checkov           md/v1/compliance/src  json    Checkov           {"failed":0,"passed":38,"skipped":4,"tool":"checkov","tool_version":"3.2.469"}
-helm-step         -                     -       -                 skipped: detect did not match
+RULE              KEY                           FORMAT  LABEL             VALUE
+opentofu-step     md/v1/step/src                json    OpenTofu step     {"action":"plan","message":"No changes.","status":"succeeded","tool":"opentofu","tool_version":"1.10.6"}
+opentofu-changes  md/v1/changes/src             json    OpenTofu changes  {"add":0,"change":0,"destroy":0,"tool":"opentofu"}
+checkov           md/v1/compliance/src/checkov  json    Checkov           {"failed":0,"passed":38,"skipped":4,"tool":"checkov","tool_version":"3.2.469"}
+helm-step         -                             -       -                 skipped: detect did not match
 ```
 
 | Flag | Default | |
@@ -295,9 +295,9 @@ match, none of its patterns matched, or its value failed, with the jq error.
 ## Keys and widgets
 
 Keys under `md/` are widget keys. The examples write `md/v1/step/<step>`, `md/v1/changes/<step>`, and
-`md/v1/compliance/<step>`, which the deployment shows as widgets. The server refuses an `md/` entry when no widget
-reads its key, when it is not on a deployment, or when its value does not match the key's schema. Those schemas allow
-only their own fields: a step has `tool`, `tool_version`, `action`, `status`, `started_at`, `finished_at`,
+`md/v1/compliance/<step>/<tool>`, which the deployment shows as widgets. The server refuses an `md/` entry when no
+widget reads its key, when it is not on a deployment, or when its value does not match the key's schema. Those schemas
+allow only their own fields: a step has `tool`, `tool_version`, `action`, `status`, `started_at`, `finished_at`,
 `duration_s`, `exit_code`, and a `message` of up to 280 characters, so the examples put a Helm release or a Bicep
 stack in the message. A refused entry is logged as `stash write failed` with the server's reason.
 

@@ -14,8 +14,8 @@ log-results:
 
   results:
     # Optional. The start of every key. Default: md/v1.
-    # md/v1/step/<step>, md/v1/changes/<step>, and md/v1/compliance/<step> show as widgets on the deployment. The
-    # server refuses an md/ key that is not in its widget catalog, or a value that does not match the key's schema.
+    # md/v1/step/<step>, md/v1/changes/<step>, and md/v1/compliance/<step>/<tool> show as widgets on the deployment.
+    # The server refuses an md/ key that is not in its widget catalog, or a value that does not match the key's schema.
     # A prefix outside md/, such as results/v1, writes any key and shows each entry as a row in Deployment metadata.
     prefix: md/v1
 
@@ -105,7 +105,7 @@ log-results:
         - 'By (?:Prisma Cloud|bridgecrew\.io) \| version: (?P<tool_version>\d+\.\d+\.\d+)'
         - 'Passed checks: (?P<passed>\d+), Failed checks: (?P<failed>\d+), Skipped checks: (?P<skipped>\d+)'
       mode: sum
-      key: compliance/src
+      key: compliance/src/checkov
       label: Checkov
       value: >-
         {tool: "checkov", tool_version, passed, failed, skipped} | with_entries(select(.value != null))

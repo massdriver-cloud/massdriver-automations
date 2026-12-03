@@ -78,13 +78,13 @@ func TestExampleRulesReadProvisionerLogs(t *testing.T) {
 					map[string]any{"address": "aws_s3_bucket_versioning.logs", "action": "create"},
 					map[string]any{"address": "aws_s3_bucket.main", "action": "update"},
 				}},
-			"md/v1/compliance/src": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 36.0, "failed": 2.0, "skipped": 4.0},
+			"md/v1/compliance/src/checkov": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 36.0, "failed": 2.0, "skipped": 4.0},
 		}},
 		{"opentofu-plan-no-changes.log", Deployment{Action: "PLAN", Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "opentofu", "tool_version": "1.10.6", "action": "plan",
 				"status": "succeeded", "message": "No changes."},
-			"md/v1/changes/src":    map[string]any{"tool": "opentofu", "add": 0.0, "change": 0.0, "destroy": 0.0},
-			"md/v1/compliance/src": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 38.0, "failed": 0.0, "skipped": 4.0},
+			"md/v1/changes/src":            map[string]any{"tool": "opentofu", "add": 0.0, "change": 0.0, "destroy": 0.0},
+			"md/v1/compliance/src/checkov": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 38.0, "failed": 0.0, "skipped": 4.0},
 		}},
 		{"terraform-failed.log", Deployment{Action: "PROVISION", Failed: true, Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "terraform", "action": "apply", "status": "failed",
@@ -110,12 +110,12 @@ func TestExampleRulesReadProvisionerLogs(t *testing.T) {
 		{"helm-local.log", Deployment{Action: "PROVISION", Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "helm", "action": "apply", "status": "succeeded",
 				"message": "api-prod-app revision 1 deployed in api-prod"},
-			"md/v1/compliance/src": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 61.0, "failed": 3.0, "skipped": 0.0},
+			"md/v1/compliance/src/checkov": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 61.0, "failed": 3.0, "skipped": 0.0},
 		}},
 		{"bicep-stack.log", Deployment{Action: "PROVISION", Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "bicep", "action": "apply", "status": "succeeded",
 				"message": "Stack api-prod-storage-src deployed successfully. Provisioning state: succeeded."},
-			"md/v1/compliance/src": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 18.0, "failed": 1.0, "skipped": 0.0},
+			"md/v1/compliance/src/checkov": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 18.0, "failed": 1.0, "skipped": 0.0},
 		}},
 		{"bicep-what-if.log", Deployment{Action: "PLAN", Attributes: prod}, map[string]any{
 			"md/v1/changes/src": map[string]any{"tool": "bicep", "add": 1.0, "change": 1.0, "destroy": 1.0, "no_op": 1.0},
