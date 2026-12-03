@@ -347,11 +347,11 @@ func TestEventsChangeTheSite(t *testing.T) {
 	api := attrs("api", "prod", "api")
 
 	if code := h.post("e1", "alarm_state.created", t0,
-		map[string]any{"package_alarm_id": "alarm-5xx", "status": "OK", "alarm_name": "5xx rate", "occurred_at": t0.Format(time.RFC3339)}, api, nil); code != http.StatusNoContent {
+		map[string]any{"alarm_id": "alarm-5xx", "status": "OK", "alarm_name": "5xx rate", "occurred_at": t0.Format(time.RFC3339)}, api, nil); code != http.StatusNoContent {
 		t.Fatalf("alarm_state.created = %d", code)
 	}
 	h.post("e2", "alarm_state.created", t0,
-		map[string]any{"package_alarm_id": "alarm-cpu", "status": "ALARM", "alarm_name": "High CPU", "occurred_at": t0.Format(time.RFC3339)}, db, nil)
+		map[string]any{"alarm_id": "alarm-cpu", "status": "ALARM", "alarm_name": "High CPU", "occurred_at": t0.Format(time.RFC3339)}, db, nil)
 
 	// The alarm has fired for less than min_duration.
 	assertLines(t, summary(h.status())[:3], []string{
@@ -394,12 +394,12 @@ func TestEventsChangeTheSite(t *testing.T) {
 
 	h.clock = t0.Add(10 * time.Minute)
 	h.post("e5", "alarm_state.created", t0.Add(10*time.Minute),
-		map[string]any{"package_alarm_id": "alarm-cpu", "status": "OK", "alarm_name": "High CPU", "occurred_at": t0.Add(10 * time.Minute).Format(time.RFC3339)}, db, nil)
+		map[string]any{"alarm_id": "alarm-cpu", "status": "OK", "alarm_name": "High CPU", "occurred_at": t0.Add(10 * time.Minute).Format(time.RFC3339)}, db, nil)
 	h.post("e6", "deployment.completed", t0.Add(10*time.Minute),
 		map[string]any{"id": "dep-2", "status": "COMPLETED", "action": "PROVISION"}, api, map[string]any{"deployment_action": "PROVISION"})
 	// An older ALARM state that arrives late does not override the newer OK.
 	h.post("e2-late", "alarm_state.created", t0.Add(time.Minute),
-		map[string]any{"package_alarm_id": "alarm-cpu", "status": "ALARM", "alarm_name": "High CPU", "occurred_at": t0.Add(time.Minute).Format(time.RFC3339)}, db, nil)
+		map[string]any{"alarm_id": "alarm-cpu", "status": "ALARM", "alarm_name": "High CPU", "occurred_at": t0.Add(time.Minute).Format(time.RFC3339)}, db, nil)
 
 	s = h.status()
 	assertLines(t, summary(s)[:3], []string{
@@ -454,7 +454,7 @@ func TestInstanceEvents(t *testing.T) {
 	})
 
 	// Events from environments that no page shows change nothing.
-	h.post("c4", "alarm_state.created", t0, map[string]any{"package_alarm_id": "x", "status": "ALARM", "occurred_at": t0.Format(time.RFC3339)},
+	h.post("c4", "alarm_state.created", t0, map[string]any{"alarm_id": "x", "status": "ALARM", "occurred_at": t0.Format(time.RFC3339)},
 		attrs("web", "prod", "db"), nil)
 	if len(h.sp.instances) != 5 {
 		t.Errorf("instances = %d, want 5", len(h.sp.instances))
@@ -482,7 +482,7 @@ func TestHistoryAndOutputSurviveRestart(t *testing.T) {
 	stateDir, outputDir := t.TempDir(), t.TempDir()
 	h := newHarness(t, stateDir, outputDir, false)
 	h.post("e1", "alarm_state.created", t0,
-		map[string]any{"package_alarm_id": "alarm-5xx", "status": "OK", "occurred_at": t0.Format(time.RFC3339)}, attrs("api", "prod", "api"), nil)
+		map[string]any{"alarm_id": "alarm-5xx", "status": "OK", "occurred_at": t0.Format(time.RFC3339)}, attrs("api", "prod", "api"), nil)
 
 	restarted := newHarness(t, stateDir, outputDir, true)
 	s := restarted.status()

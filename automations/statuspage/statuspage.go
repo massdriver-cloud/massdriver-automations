@@ -335,7 +335,7 @@ type entity struct {
 	AlarmName          string    `json:"alarm_name"`
 	Message            string    `json:"message"`
 	OccurredAt         time.Time `json:"occurred_at"`
-	PackageAlarmID     string    `json:"package_alarm_id"`
+	AlarmID            string    `json:"alarm_id"`
 	Key                string    `json:"key"`
 	Scope              struct {
 		Kind string `json:"kind"`
@@ -430,7 +430,7 @@ func (s *StatusPage) apply(ev automation.Event, ent entity) string {
 	case "alarm.deleted":
 		delete(inst.Alarms, ent.ID)
 	case "alarm_state.created":
-		inst.setAlarmState(ent.PackageAlarmID, ent.AlarmName, ent.Status, ent.Message, ent.OccurredAt)
+		inst.setAlarmState(ent.AlarmID, ent.AlarmName, ent.Status, ent.Message, ent.OccurredAt)
 	case "deployment.started", "deployment.completed", "deployment.failed", "deployment.aborted":
 		action := ev.Metadata("deployment_action")
 		if action == "" {
