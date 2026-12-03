@@ -99,8 +99,8 @@ func TestCloudWatchAlarm(t *testing.T) {
 		t.Errorf("composite: v, err = %v, %v", v, err)
 	}
 	fake.alarms = &cloudwatch.DescribeAlarmsOutput{}
-	if _, err := cw.Query(context.Background(), q); err == nil {
-		t.Error("missing alarm: no error")
+	if _, err := cw.Query(context.Background(), q); !errors.Is(err, ErrAlarmNotFound) {
+		t.Errorf("missing alarm: err = %v", err)
 	}
 }
 

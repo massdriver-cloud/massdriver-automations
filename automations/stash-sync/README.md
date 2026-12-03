@@ -151,7 +151,7 @@ one of `cloudwatch`, `prometheus`, or `value`.
 | `cloudwatch.namespace`, `.metric`, `.dimensions` | | The metric. |
 | `cloudwatch.stat` | `Average` | `Average`, `Sum`, `Minimum`, `Maximum`, `SampleCount`, or a percentile, such as `p95`. |
 | `cloudwatch.period` | `60s` | Whole minutes, up to `24h`. The latest data point in the last three periods is used. |
-| `cloudwatch.alarm` | | An alarm name, in place of a metric. The state is a number: `OK` is 0, `INSUFFICIENT_DATA` is 1, and `ALARM` is 2. |
+| `cloudwatch.alarm` | | An alarm name, in place of a metric. The state is a number: `OK` is 0, `INSUFFICIENT_DATA` is 1, and `ALARM` is 2. When the alarm does not exist, an `md/v1/health` `state` with `text` rules is `unknown` with `color: gray`, and any other entry or field is skipped with a warning that names the alarm. |
 | `prometheus.query` | | PromQL that returns a scalar or one series. More than one series is an error: aggregate it, such as with `sum()`. |
 | `value` | | A fixed value: a string, number, list, or object. |
 | `scale` | | Multiplies the number, such as `1000` for seconds to milliseconds. |

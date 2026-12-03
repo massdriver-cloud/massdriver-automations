@@ -19,6 +19,9 @@ const (
 	AlarmAlarm            = 2
 )
 
+// ErrAlarmNotFound is an alarm query whose alarm does not exist, such as one that was deleted or renamed.
+var ErrAlarmNotFound = errors.New("alarm not found")
+
 // CloudWatchQuery reads the latest data point of one metric, or the state of one alarm.
 type CloudWatchQuery struct {
 	Namespace  string            `yaml:"namespace"`
@@ -141,7 +144,7 @@ func (c *CloudWatch) alarm(ctx context.Context, name string) (float64, error) {
 	case len(out.CompositeAlarms) > 0:
 		state = out.CompositeAlarms[0].StateValue
 	default:
-		return 0, errors.New("alarm not found")
+		return 0, ErrAlarmNotFound
 	}
 	switch state {
 	case types.StateValueOk:

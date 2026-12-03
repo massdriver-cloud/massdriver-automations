@@ -16,11 +16,20 @@ import (
 // maxParallelQueries limits the queries that run at once in a cycle.
 const maxParallelQueries = 8
 
+// A health dot whose alarm is missing shows that its health is unknown. Keeping the last state would read healthy.
+const (
+	healthKey     = "md/v1/health"
+	healthField   = "state"
+	unknownHealth = "unknown"
+	unknownColor  = "gray"
+)
+
 // queryTimeout bounds one query, so a slow source does not hold up a cycle.
 const queryTimeout = 30 * time.Second
 
 // readings runs every rule's query and returns each group's entry. A group whose queries all fail, or whose
-// single query fails, has no entry. A JSON group leaves out the fields whose queries fail.
+// single query fails, has no entry. A JSON group leaves out the fields whose queries fail. A health state from text
+// rules is unknown, not left out, when its alarm is missing.
 func readings(ctx context.Context, groups []*group, sources map[string]Source) []Entry {
 	log := automation.Logger(ctx)
 
@@ -54,7 +63,7 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 		if g.whole {
 			res := results[gi][0]
 			if res.err != nil {
-				logQueryError(log, res.err, attrs...)
+				logQueryError(log, g.rules[0], res.err, attrs...)
 				continue
 			}
 			e.Data = res.value
@@ -65,7 +74,7 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 		for ri, r := range g.rules {
 			res := results[gi][ri]
 			if res.err != nil {
-				logQueryError(log, res.err, append(attrs, "field", r.metric.Field)...)
+				logQueryError(log, r, res.err, append(attrs, "field", r.metric.Field)...)
 				continue
 			}
 			fields[r.metric.Field] = res.value
@@ -82,17 +91,25 @@ func readings(ctx context.Context, groups []*group, sources map[string]Source) [
 	return entries
 }
 
-// logQueryError logs a query with no data at debug, because a quiet metric is normal, and other errors at error.
-func logQueryError(log *slog.Logger, err error, attrs ...any) {
-	if errors.Is(err, ErrNoData) {
+// logQueryError logs a query with no data at debug, because a quiet metric is normal, a missing alarm at warn, so a
+// deleted or misnamed alarm shows, and other errors at error.
+func logQueryError(log *slog.Logger, r rule, err error, attrs ...any) {
+	switch {
+	case errors.Is(err, ErrNoData):
 		log.Debug("query has no data", attrs...)
-		return
+	case errors.Is(err, ErrAlarmNotFound):
+		alarm := ""
+		if q, ok := r.query.(*CloudWatchQuery); ok {
+			alarm = q.Alarm
+		}
+		log.Warn("alarm not found", append(attrs, "alarm", alarm)...)
+	default:
+		log.Error("query failed", append(attrs, "err", err)...)
 	}
-	log.Error("query failed", append(attrs, "err", err)...)
 }
 
 // evaluate returns a rule's value, its fixed value or its query's number after scale, default, and text, and the
-// color of the text rule that applied.
+// color of the text rule that applied. A health state from text rules whose alarm is missing is unknown and gray.
 func evaluate(ctx context.Context, r rule, sources map[string]Source) (any, string, error) {
 	m := r.metric
 	if r.query == nil {
@@ -108,6 +125,9 @@ func evaluate(ctx context.Context, r rule, sources map[string]Source) (any, stri
 	v, err := src.Query(qctx, r.query)
 	if errors.Is(err, ErrNoData) && m.Default != nil {
 		v, err = *m.Default, nil
+	}
+	if errors.Is(err, ErrAlarmNotFound) && m.Key == healthKey && m.Field == healthField && len(m.Text) > 0 {
+		return unknownHealth, unknownColor, nil
 	}
 	if err != nil {
 		return nil, "", err

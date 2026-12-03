@@ -391,6 +391,40 @@ metrics:
 	}
 }
 
+func TestMissingAlarmMakesHealthUnknown(t *testing.T) {
+	e := setup(t, `
+metrics:
+  - resource_type: aws-alb
+    key: md/v1/health
+    field: state
+    cloudwatch: {alarm: app-5xx}
+    text:
+      - {below: 1, text: healthy}
+      - {text: down, color: red}
+  - {resource_type: aws-alb, key: alarm.state, cloudwatch: {alarm: app-latency}}
+`)
+	e.src.values = map[string]float64{"app-5xx": AlarmOK, "app-latency": AlarmOK}
+	e.cycle(t)
+	e.clock = e.clock.Add(time.Minute)
+	e.src.values = map[string]float64{}
+	e.src.errs = map[string]error{"app-5xx": ErrAlarmNotFound, "app-latency": ErrAlarmNotFound}
+	e.cycle(t)
+
+	var got []string
+	for _, c := range e.api.calls() {
+		got = append(got, c.Key+" "+c.Input["value"].(string))
+	}
+	// alarm.state keeps its last value: only the health entry is written again.
+	want := []string{
+		`md/v1/health {"state":"healthy"}`,
+		"alarm.state 0",
+		`md/v1/health {"color":"gray","state":"unknown"}`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("writes = %q, want %q", got, want)
+	}
+}
+
 func TestWidgetValuesAreCheckedAgainstTheCatalog(t *testing.T) {
 	e := setup(t, `
 metrics:
