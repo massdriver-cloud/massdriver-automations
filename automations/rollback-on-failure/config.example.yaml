@@ -21,6 +21,10 @@ rollback-on-failure:
     # (the default) reads no attribute. Like attribute.key, it names a custom attribute you create in your
     # organization; Massdriver doesn't define it.
     allow_replace_attribute: ""
+    # Resource types whose replacement loses nothing, so replacing one does not stop the approval. An ECS task
+    # definition is an immutable revision, and the old one stays registered. [] treats every replacement as
+    # destructive.
+    replaceable_types: [aws_ecs_task_definition]
 
   slack:
     # The channel for rollback notices, with SLACK_BOT_TOKEN. The guard's decision and the rollback's result are

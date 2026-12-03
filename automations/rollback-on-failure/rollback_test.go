@@ -3,16 +3,19 @@ package rollbackonfailure
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	logresults "github.com/massdriver-cloud/massdriver-automations/automations/log-results"
 	"github.com/massdriver-cloud/massdriver-automations/internal/widgetschema"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation"
 	"github.com/massdriver-cloud/massdriver-automations/pkg/automation/automationtest"
@@ -412,6 +415,101 @@ func TestAutoLeavesADestructiveRollbackProposed(t *testing.T) {
 	}
 }
 
+func TestAutoApprovesTheReplacementOfAReplaceableType(t *testing.T) {
+	api := &fakeAPI{lastCompleted: good, planLogs: logFixture(t, "opentofu-plan-ecs-task-definition.log")}
+	h, slack := setup(t, api)
+
+	mustPost(t, h, failedEvent("evt-1", "PROVISION", nil, nil))
+	mustPost(t, h, planEvent("evt-2", "deployment.completed", nil, nil))
+
+	if got := ops(api); !strings.Contains(got, "ApproveDeployment") {
+		t.Fatalf("calls = %s", got)
+	}
+	if want := "Plan " + planLink + ": 1 to add, 8 to change, 1 to destroy. Rollback " + rollbackLink + " is approved."; slack.Texts()[1] != want {
+		t.Errorf("reply = %q", slack.Texts()[1])
+	}
+}
+
+func TestAutoLeavesAReplaceableReplacementProposedWithoutReplaceableTypes(t *testing.T) {
+	cfg := testConfig()
+	cfg.Guard.ReplaceableTypes = nil
+	api := &fakeAPI{lastCompleted: good, planLogs: logFixture(t, "opentofu-plan-ecs-task-definition.log")}
+	h, slack := setupConfig(t, api, cfg)
+
+	mustPost(t, h, planEvent("evt-1", "deployment.completed", nil, nil))
+
+	if got := ops(api); strings.Contains(got, "ApproveDeployment") {
+		t.Fatalf("calls = %s", got)
+	}
+	if want := "Rollback " + rollbackLink + " waits for approval: plan " + planLink + " deletes or replaces 1 resources: " +
+		"aws_ecs_task_definition.main (replace)."; slack.Texts()[0] != want {
+		t.Errorf("reply = %q", slack.Texts()[0])
+	}
+}
+
+func TestDestructive(t *testing.T) {
+	ecs, ok, err := logresults.ReadPlanChanges(t.Context(), strings.NewReader(logFixture(t, "opentofu-plan-ecs-task-definition.log")))
+	if err != nil || !ok {
+		t.Fatalf("ReadPlanChanges = %v, %v", ok, err)
+	}
+	withTargetGroup := ecs
+	withTargetGroup.Add, withTargetGroup.Destroy, withTargetGroup.Replace = 2, 2, 2
+	withTargetGroup.Resources = append([]massdriver.ChangedResource{{Address: "aws_lb_target_group.main[0]", Action: "replace"}},
+		ecs.Resources...)
+
+	var cut []massdriver.ChangedResource
+	for i := range 50 {
+		cut = append(cut, massdriver.ChangedResource{Address: fmt.Sprintf("module.svc[%d].aws_ecs_task_definition.main", i), Action: "replace"})
+	}
+	moreReplacements := massdriver.Changes{Add: 51, Destroy: 51, Replace: 51, Resources: cut}
+	moreDeletes := massdriver.Changes{Add: 50, Destroy: 51, Replace: 50, Resources: cut}
+
+	ecsTypes := []string{"aws_ecs_task_definition"}
+	for _, tc := range []struct {
+		name        string
+		changes     massdriver.Changes
+		replaceable []string
+		want        bool
+	}{
+		{"replaceable replacement", ecs, ecsTypes, false},
+		{"replaceable replacement without replaceable types", ecs, nil, true},
+		{"replaceable replacement and a target group replacement", withTargetGroup, ecsTypes, true},
+		{"cut list with more replacements", moreReplacements, ecsTypes, true},
+		{"cut list with a delete", moreDeletes, ecsTypes, true},
+		{"cut list that holds every destroy", massdriver.Changes{Add: 50, Destroy: 50, Replace: 50, Resources: cut}, ecsTypes, false},
+		{"destroy without a resource line", massdriver.Changes{Destroy: 1}, ecsTypes, true},
+		{"replacement without a destroy", massdriver.Changes{Replace: 1, Resources: ecs.Resources[:1]}, ecsTypes, true},
+		{"delete of a replaceable type", massdriver.Changes{Destroy: 1, Resources: []massdriver.ChangedResource{
+			{Address: "aws_ecs_task_definition.main", Action: "delete"}}}, ecsTypes, true},
+		{"no changes", massdriver.Changes{}, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := destructive(tc.changes, tc.replaceable); got != tc.want {
+				t.Errorf("destructive = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResourceType(t *testing.T) {
+	for address, want := range map[string]string{
+		"aws_ecs_task_definition.main":                                     "aws_ecs_task_definition",
+		"aws_lb_target_group.main[0]":                                      "aws_lb_target_group",
+		`aws_iam_role_policy_attachment.task["a.b"]`:                       "aws_iam_role_policy_attachment",
+		"module.app.aws_ecs_task_definition.main":                          "aws_ecs_task_definition",
+		`module.app["web.v2"].module.task[0].aws_ecs_task_definition.main`: "aws_ecs_task_definition",
+		`module.app["a]\".b"].aws_ecs_task_definition.main`:                "aws_ecs_task_definition",
+		"data.aws_iam_policy_document.task":                                "aws_iam_policy_document",
+		"module.app.data.aws_iam_policy_document.task":                     "aws_iam_policy_document",
+		"aws_ecs_task_definition":                                          "",
+		"module.app":                                                       "",
+	} {
+		if got := resourceType(address); got != want {
+			t.Errorf("resourceType(%q) = %q, want %q", address, got, want)
+		}
+	}
+}
+
 func TestAllowReplaceApprovesADestructiveRollback(t *testing.T) {
 	byConfig := testConfig()
 	byConfig.Guard.AllowReplace = true
@@ -785,8 +883,16 @@ func TestConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.cfg.Attribute.Key != "recovery" || r.cfg.Guard != (Guard{AllowReplace: true, AllowReplaceAttribute: "recovery_replace"}) {
+	if g := r.cfg.Guard; r.cfg.Attribute.Key != "recovery" || !g.AllowReplace || g.AllowReplaceAttribute != "recovery_replace" ||
+		!slices.Equal(g.ReplaceableTypes, []string{"aws_ecs_task_definition"}) {
 		t.Fatalf("config = %+v", r.cfg)
+	}
+	r, err = load("guard: {replaceable_types: []}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.cfg.Guard.ReplaceableTypes) != 0 {
+		t.Fatalf("replaceable_types = %q", r.cfg.Guard.ReplaceableTypes)
 	}
 
 	var ce *automation.ConfigError
@@ -808,7 +914,8 @@ func TestExampleConfigLoads(t *testing.T) {
 	if err := automation.LoadConfigFile("config.example.yaml", "rollback-on-failure", &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Attribute.Key != "autorollback" || cfg.Slack.Channel == "" || cfg.Guard.AllowReplace {
+	if cfg.Attribute.Key != "autorollback" || cfg.Slack.Channel == "" || cfg.Guard.AllowReplace ||
+		!slices.Equal(cfg.Guard.ReplaceableTypes, []string{"aws_ecs_task_definition"}) {
 		t.Fatalf("config = %+v", cfg)
 	}
 }

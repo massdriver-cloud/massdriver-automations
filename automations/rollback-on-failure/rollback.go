@@ -115,11 +115,17 @@ type Guard struct {
 	// AllowReplaceAttribute is an attribute key. An instance whose value for it is "true" allows deletes and
 	// replacements, as AllowReplace does for every instance.
 	AllowReplaceAttribute string `yaml:"allow_replace_attribute"`
+	// ReplaceableTypes are resource types whose replacement loses nothing, so replacing one does not block
+	// approval. An ECS task definition is an immutable revision, and the old revision stays registered.
+	ReplaceableTypes []string `yaml:"replaceable_types"`
 }
 
-// DefaultConfig reads the policy from the attribute autorollback.
+// DefaultConfig reads the policy from the attribute autorollback, and lets ECS task definitions be replaced.
 func DefaultConfig() Config {
-	return Config{Attribute: Attribute{Key: "autorollback"}}
+	return Config{
+		Attribute: Attribute{Key: "autorollback"},
+		Guard:     Guard{ReplaceableTypes: []string{"aws_ecs_task_definition"}},
+	}
 }
 
 // Validate requires the policy attribute.
@@ -413,8 +419,8 @@ func (r *Rollback) handlePlan(ctx context.Context, log *slog.Logger, ev automati
 		}
 		rec.changes, rec.reason = changes, reason
 	}
-	if rec.reason == "" && destructive(*rec.changes) && !r.allowReplace(ev) {
-		rec.reason = fmt.Sprintf("plan %s %s", planLink, describeDestructive(*rec.changes))
+	if rec.reason == "" && destructive(*rec.changes, r.cfg.Guard.ReplaceableTypes) && !r.allowReplace(ev) {
+		rec.reason = fmt.Sprintf("plan %s %s", planLink, describeDestructive(*rec.changes, r.cfg.Guard.ReplaceableTypes))
 	}
 
 	if rec.reason != "" {
@@ -490,12 +496,70 @@ func (r *Rollback) allowReplace(ev automation.Event) bool {
 
 func isDestructive(action string) bool { return action == "delete" || action == "replace" }
 
-// destructive reports whether a plan deletes or replaces anything. OpenTofu counts a replacement as one to add and
-// one to destroy, so the destroy count covers both even when a resource line was not read.
-func destructive(c massdriver.Changes) bool {
-	return c.Destroy > 0 || c.Replace > 0 || slices.ContainsFunc(c.Resources, func(res massdriver.ChangedResource) bool {
-		return isDestructive(res.Action)
-	})
+// exempt reports whether a resource's change loses nothing: a replacement of a replaceable type.
+func exempt(res massdriver.ChangedResource, replaceable []string) bool {
+	return res.Action == "replace" && slices.Contains(replaceable, resourceType(res.Address))
+}
+
+// destructive reports whether a plan deletes or replaces anything other than a replaceable type. OpenTofu counts a
+// replacement as one to add and one to destroy, so the destroy count covers deletes and replacements even when a
+// resource line was not read, such as past the 50 that the resource list keeps. Each destroy must belong to a listed
+// replacement of a replaceable type, or the plan is destructive.
+func destructive(c massdriver.Changes, replaceable []string) bool {
+	exempted := 0
+	for _, res := range c.Resources {
+		switch {
+		case exempt(res, replaceable):
+			exempted++
+		case isDestructive(res.Action):
+			return true
+		}
+	}
+	return c.Replace != exempted || c.Destroy != exempted
+}
+
+// resourceType returns the type of a resource address, such as aws_ecs_task_definition in
+// module.app["web"].aws_ecs_task_definition.main[0]. It returns "" for an address it cannot read.
+func resourceType(address string) string {
+	var segments []string
+	var depth int
+	var quoted, escaped bool
+	start := 0
+	for i, ch := range address {
+		switch {
+		case escaped:
+			escaped = false
+		case quoted && ch == '\\':
+			escaped = true
+		case ch == '"':
+			quoted = !quoted
+		case quoted:
+		case ch == '[':
+			depth++
+		case ch == ']':
+			depth--
+		case ch == '.' && depth == 0:
+			segments = append(segments, address[start:i])
+			start = i + 1
+		}
+	}
+	segments = append(segments, address[start:])
+	for i := range segments {
+		if j := strings.IndexByte(segments[i], '['); j >= 0 {
+			segments[i] = segments[i][:j]
+		}
+	}
+	i := 0
+	for i+1 < len(segments) && segments[i] == "module" {
+		i += 2
+	}
+	if i < len(segments) && segments[i] == "data" {
+		i++
+	}
+	if i+1 >= len(segments) {
+		return ""
+	}
+	return segments[i]
 }
 
 func destructiveResources(c massdriver.Changes) []massdriver.ChangedResource {
@@ -508,9 +572,13 @@ func destructiveResources(c massdriver.Changes) []massdriver.ChangedResource {
 	return out
 }
 
-func describeDestructive(c massdriver.Changes) string {
-	res := destructiveResources(c)
+func describeDestructive(c massdriver.Changes, replaceable []string) string {
+	all := destructiveResources(c)
+	res := slices.DeleteFunc(slices.Clone(all), func(res massdriver.ChangedResource) bool { return exempt(res, replaceable) })
 	if len(res) == 0 {
+		if n := len(all); n > 0 {
+			return fmt.Sprintf("destroys %d resources, and only %d are replacements of replaceable types", c.Destroy, n)
+		}
 		return fmt.Sprintf("destroys %d resources", c.Destroy)
 	}
 	parts := make([]string, len(res))

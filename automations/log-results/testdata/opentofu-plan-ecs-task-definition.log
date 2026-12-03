@@ -1,0 +1,74 @@
+Initializing the backend...
+Initializing provider plugins...
+- Reusing previous version of hashicorp/aws from the dependency lock file
+- Using previously-installed hashicorp/aws v5.72.1
+
+OpenTofu has been successfully initialized!
+aws_ecs_task_definition.main: Refreshing state... [id=acme-dev-app]
+aws_ecs_service.main: Refreshing state... [id=arn:aws:ecs:us-east-1:123456789012:service/acme-dev-cluster/acme-dev-app]
+
+OpenTofu used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  ~ update in-place
+-/+ destroy and then create replacement
+
+OpenTofu will perform the following actions:
+
+  # aws_ecs_service.main will be updated in-place
+  ~ resource "aws_ecs_service" "main" {
+      ~ task_definition = "arn:aws:ecs:us-east-1:123456789012:task-definition/acme-dev-app:11" -> (known after apply)
+    }
+
+  # aws_ecs_task_definition.main must be replaced
+-/+ resource "aws_ecs_task_definition" "main" {
+      ~ arn                   = "arn:aws:ecs:us-east-1:123456789012:task-definition/acme-dev-app:11" -> (known after apply)
+      ~ container_definitions = jsonencode(
+          ~ [
+              ~ {
+                  ~ image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/acme/app:v12" -> "123456789012.dkr.ecr.us-east-1.amazonaws.com/acme/app:v11"
+                }
+            ] # forces replacement
+        )
+      ~ revision              = 11 -> (known after apply)
+    }
+
+  # aws_lb_target_group.main[0] will be updated in-place
+  ~ resource "aws_lb_target_group" "main" {
+      ~ port = 8080 -> 80
+    }
+
+  # aws_vpc_security_group_ingress_rule.alb[0] will be updated in-place
+  ~ resource "aws_vpc_security_group_ingress_rule" "alb" {
+      ~ from_port = 8080 -> 80
+    }
+
+  # module.cpu.massdriver_instance_alarm.instance_alarm will be updated in-place
+  ~ resource "massdriver_instance_alarm" "instance_alarm" {
+      ~ display_name = "acme-dev-app-cpu" -> "CPU high"
+    }
+
+  # module.memory.massdriver_instance_alarm.instance_alarm will be updated in-place
+  ~ resource "massdriver_instance_alarm" "instance_alarm" {
+      ~ display_name = "acme-dev-app-memory" -> "Memory high"
+    }
+
+  # module.server_errors[0].massdriver_instance_alarm.instance_alarm will be updated in-place
+  ~ resource "massdriver_instance_alarm" "instance_alarm" {
+      ~ display_name = "acme-dev-app-5xx" -> "Server errors"
+    }
+
+  # module.unhealthy_tasks[0].aws_cloudwatch_metric_alarm.alarm will be updated in-place
+  ~ resource "aws_cloudwatch_metric_alarm" "alarm" {
+      ~ threshold = 1 -> 0
+    }
+
+  # module.unhealthy_tasks[0].massdriver_instance_alarm.instance_alarm will be updated in-place
+  ~ resource "massdriver_instance_alarm" "instance_alarm" {
+      ~ display_name = "acme-dev-app-unhealthy" -> "Tasks failing health checks"
+    }
+
+Plan: 1 to add, 8 to change, 1 to destroy.
+
+─────────────────────────────────────────────────────────────────────────────
+
+Saved the plan to: tf.plan
