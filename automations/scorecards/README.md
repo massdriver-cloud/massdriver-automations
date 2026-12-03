@@ -6,7 +6,7 @@ that [drift](../drift) writes or the Checkov counts that [log-results](../log-re
 itself, and passes when a jq expression is true. The score is the part of the decided checks that passed, and the
 level is the highest one the score reaches. Each environment and project gets a roll-up of its instances.
 
-![Scorecards on Tendwell Visits: Dev hygiene clean at 100, Production readiness silver at 87.5 with each check, and the delivery, reliability, and currency facts](instance-scorecards.png)
+![Scorecards on Tendwell Visits: Dev hygiene clean at 100, Production readiness silver at 87.5 with each check, and the delivery, reliability, and freshness facts](instance-scorecards.png)
 
 <img src="environment-rollup.png" alt="The scorecard roll-up on Tendwell Visits development: the levels of its 5 instances" width="300">
 
@@ -21,7 +21,7 @@ repeated, or lost event cannot leave an old value behind: the next event or inte
 | `md/v1/scorecard/<name>` | environment, project | How many instances are at each level, the lowest level, and the level of the mean score. |
 | `md/v1/delivery` | instance | Deployments in the window, how many failed, rolled back, or were started by a service account, the failure rate, the median duration, and how the last one ended. |
 | `md/v1/reliability` | instance | Alarms, how many fire now, how often they fired in the window, the time spent in alarm, and the median recovery time. |
-| `md/v1/currency` | instance | The bundle version the instance runs, the latest version, and how many versions and days it is behind. |
+| `md/v1/freshness` | instance | The bundle version the instance runs, the latest version, and how many versions and days it is behind. |
 | `md/v1/pending` | instance | Whether the instance's params or resolved version differ from what was last deployed. |
 | `md/v1/parity` | environment | The differences from a reference environment: components on one side only, other bundle versions, and params that differ. |
 | `md/v1/ownership` | environment, project | The groups that own it, and how many people are in them. |
@@ -123,7 +123,7 @@ project counts the instances it has that the scorecard scores.
   created or proposed.
 - **reliability** reads the alarm state changes of the window from the audit log. An alarm that was firing when
   the window started counts from the start of the window.
-- **currency** compares a stable version with the stable versions, by semantic version. A development build, such
+- **freshness** compares a stable version with the stable versions, by semantic version. A development build, such
   as `1.2.0-dev.20261126T214340Z`, is newer work than the `1.2.0` it is named after, so it is compared with every
   version published after it.
 - **pending** compares the instance's params with those of its latest provision, and its resolved version with
@@ -139,8 +139,12 @@ project counts the instances it has that the scorecard scores.
   than one interval old. Entries have no TTL.
 - Before its first write of an entry, the automation reads it, so a restart does not rewrite every entry. Each
   interval reads every entry again, so an entry that someone deleted or changed is written again.
-- What no longer applies is deleted: the scores and facts of an instance that is decommissioned or not deployed,
-  a scorecard whose `match` the instance's attributes stopped meeting, and a roll-up with no scored instance left.
+- What no longer applies is deleted: the scores and facts of a decommissioned instance, a scorecard whose `match`
+  the instance's attributes stopped meeting, and a roll-up with no scored instance left.
+- Only entries that scorecards wrote are deleted: those whose value has `"tool": "scorecards"`. An entry that a
+  person or another automation set under the same key stays. Nothing is deleted on an instance that was never
+  deployed, or from a roll-up on an environment or project where the scorecard matches no instance that was ever
+  deployed: scorecards never wrote there.
 - A failed read leaves out the fact it was for, and the other facts and the scores are still written. A failed
   write is logged, and the next event or interval writes it again. Neither makes Massdriver send the event again.
 - The automation answers each event at once, and computes in the background. An instance named by many events
@@ -238,7 +242,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_SCORECARDS=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run scorecards
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run scorecards
 ```
 
 ## Limits

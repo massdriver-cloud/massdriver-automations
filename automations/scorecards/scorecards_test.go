@@ -121,10 +121,10 @@ func TestDeploymentEventWritesFactsAndScores(t *testing.T) {
 	if !reflect.DeepEqual(delivery, want) {
 		t.Errorf("delivery = %v\nwant %v", delivery, want)
 	}
-	currency := e.decode(t, "instance", "billing-prod-app", KeyCurrency)
+	freshness := e.decode(t, "instance", "billing-prod-app", KeyFreshness)
 	if want := map[string]any{"tool": "scorecards", "version": "1.2.0", "latest": "1.3.0", "behind": float64(1),
-		"latest_published_at": "2026-11-17T12:00:00Z", "days_behind": float64(10)}; !reflect.DeepEqual(currency, want) {
-		t.Errorf("currency = %v", currency)
+		"latest_published_at": "2026-11-17T12:00:00Z", "days_behind": float64(10)}; !reflect.DeepEqual(freshness, want) {
+		t.Errorf("freshness = %v", freshness)
 	}
 	pending := e.decode(t, "instance", "billing-prod-app", KeyPending)
 	if want := map[string]any{"tool": "scorecards", "changed": false, "deployed_at": "2026-11-26T12:05:00Z"}; !reflect.DeepEqual(pending, want) {
@@ -344,7 +344,7 @@ func TestOtherEventsQueueTheirWork(t *testing.T) {
 	app := prodApp(e)
 	repo, _ := json.Marshal(map[string]any{"name": "aws-ecs-service"})
 	e.handle(t, automation.Event{ID: "r", Type: "repo.published", Data: automation.EventData{Entity: repo}})
-	if _, ok := e.md.value("instance", app.ID, KeyCurrency); !ok {
+	if _, ok := e.md.value("instance", app.ID, KeyFreshness); !ok {
 		t.Error("repo.published did not compute the instance")
 	}
 
@@ -362,8 +362,8 @@ func TestFailedFactIsSkippedAndTheRestIsWritten(t *testing.T) {
 	app := prodApp(e)
 	e.md.failing["Tags"] = errors.New("timeout")
 	e.handle(t, deployed(app.ID))
-	if _, ok := e.md.value("instance", app.ID, KeyCurrency); ok {
-		t.Error("currency was written")
+	if _, ok := e.md.value("instance", app.ID, KeyFreshness); ok {
+		t.Error("freshness was written")
 	}
 	for _, key := range []string{KeyDelivery, KeyReliability, KeyPending, "md/v1/scorecard/production-readiness"} {
 		if _, ok := e.md.value("instance", app.ID, key); !ok {
@@ -522,6 +522,52 @@ func TestUndeployedInstancesAreNotScored(t *testing.T) {
 	}
 }
 
+// Entries on an instance that was never deployed, and the roll-ups of a scope where nothing was deployed, were set
+// by someone else: scorecards leaves them.
+func TestNeverDeployedKeepsWhatOthersSet(t *testing.T) {
+	e := setup(t, readiness)
+	e.md.addInstance("billing", "prod", "ledger", nil).Status = "INITIALIZED"
+	card := "md/v1/scorecard/production-readiness"
+	stub := `{"tool":"scorecards","level":"gold","score":100,"passed":4,"failed":0,"unknown":0,"checks":[],"evaluated_at":"2026-11-27T00:00:00Z"}`
+	e.md.put("instance", "billing-prod-ledger", card, stub, ago(day))
+	e.md.put("instance", "billing-prod-ledger", KeyDelivery, `{"tool":"scorecards","window_days":30,"deployments":3,"failed":0,"rolled_back":0,"automated":1}`, ago(day))
+	rollup := `{"tool":"scorecards","level":"gold","instances":1,"levels":{"gold":1},"lowest_level":"gold","evaluated_at":"2026-11-27T00:00:00Z"}`
+	e.md.put("environment", "billing-prod", card, rollup, ago(day))
+	e.md.put("project", "billing", card, rollup, ago(day))
+
+	e.s.Pass()
+	e.s.Drain(context.Background())
+	e.handle(t, deployed("billing-prod-ledger"))
+	if len(e.md.deletes) != 0 {
+		t.Errorf("deletes = %v", e.md.deletes)
+	}
+	if n := len(e.md.written()); n != 0 {
+		t.Errorf("writes = %d on an undeployed instance", n)
+	}
+}
+
+// A key that scorecards writes, set by someone else, stays when scorecards would delete its own.
+func TestOthersEntriesAreNotDeleted(t *testing.T) {
+	e := setup(t, readiness)
+	app := prodApp(e)
+	app.Status = "DECOMMISSIONED"
+	card := "md/v1/scorecard/production-readiness"
+	e.md.put("instance", app.ID, card, `{"tool":"hand","level":"gold","score":100,"passed":4,"failed":0,"unknown":0,"checks":[],"evaluated_at":"2026-11-27T00:00:00Z"}`, ago(day))
+	e.md.put("instance", app.ID, KeyDelivery, `{"window_days":30,"deployments":3,"failed":0,"rolled_back":0,"automated":1}`, ago(day))
+	e.md.put("instance", app.ID, KeyPending, `{"tool":"scorecards","changed":false}`, ago(day))
+	e.md.put("environment", "billing-prod", card, `{"tool":"hand","level":"gold","instances":1,"levels":{"gold":1},"lowest_level":"gold","evaluated_at":"2026-11-27T00:00:00Z"}`, ago(day))
+
+	e.handle(t, deployed(app.ID))
+	if want := []string{"instance/" + app.ID + "/" + KeyPending}; !reflect.DeepEqual(e.md.deletes, want) {
+		t.Errorf("deletes = %v, want %v", e.md.deletes, want)
+	}
+	for kind, id := range map[string]string{"instance": app.ID, "environment": "billing-prod"} {
+		if _, ok := e.md.value(kind, id, card); !ok {
+			t.Errorf("the %s entry someone else set was deleted", kind)
+		}
+	}
+}
+
 // With a prefix outside md/, every key that scorecards writes moves, and the server shows each as a labeled row.
 func TestResultsPrefix(t *testing.T) {
 	e := setup(t, readiness+"results: {prefix: results/v1}\n")
@@ -555,7 +601,7 @@ func TestDecommissionDeletesWhatNoLongerApplies(t *testing.T) {
 
 	app.Status = "DECOMMISSIONED"
 	e.handle(t, deployed(app.ID))
-	for _, key := range []string{card, KeyDelivery, KeyReliability, KeyCurrency, KeyPending} {
+	for _, key := range []string{card, KeyDelivery, KeyReliability, KeyFreshness, KeyPending} {
 		if _, ok := e.md.value("instance", app.ID, key); ok {
 			t.Errorf("%s is still on the instance", key)
 		}

@@ -57,7 +57,8 @@ type writer struct {
 	last map[string]written
 }
 
-// written is what the writer knows of an entry. An entry it deleted, or found missing, is absent.
+// written is what the writer knows of an entry. An entry it deleted, found missing, or found that someone else set,
+// is absent.
 type written struct {
 	stable string
 	at     time.Time
@@ -132,8 +133,10 @@ func stableForm(value string) string {
 	return string(b)
 }
 
-// clear deletes the entries of keys that scope has, and returns how many it deleted. An entry the writer knows is
-// absent is not read again.
+// clear deletes the entries of keys that scope has and that scorecards wrote, and returns how many it deleted. An
+// entry the writer knows is absent is not read again. The stash does not record who set an entry, so the `tool`
+// field of the value is the only sign of who wrote it: a person or another automation can set the same keys, and
+// what they set is theirs to delete.
 func (w *writer) clear(ctx context.Context, scope Scope, keys []string) (int, error) {
 	var unknown []string
 	w.mu.Lock()
@@ -152,7 +155,7 @@ func (w *writer) clear(ctx context.Context, scope Scope, keys []string) (int, er
 	}
 	present := map[string]bool{}
 	for _, e := range current {
-		present[e.Key] = e.Value != nil
+		present[e.Key] = e.Value != nil && ownValue(*e.Value)
 	}
 	deleted := 0
 	for _, key := range unknown {
@@ -165,4 +168,12 @@ func (w *writer) clear(ctx context.Context, scope Scope, keys []string) (int, er
 		w.remember(scope.Kind+"/"+scope.ID+"/"+key, written{absent: true})
 	}
 	return deleted, nil
+}
+
+// ownValue reports whether a value is one that scorecards wrote.
+func ownValue(value string) bool {
+	var v struct {
+		Tool string `json:"tool"`
+	}
+	return json.Unmarshal([]byte(value), &v) == nil && v.Tool == tool
 }

@@ -21,7 +21,8 @@ chaos-monkey:
   # deploy: create a PROVISION deployment that runs now.
   mode: propose
 
-  # Required. Effective attributes of the instances to target. A list matches any of its values.
+  # Required. Effective attributes of the instances to target. A list matches any of its values. chaos is a custom
+  # attribute you create in your organization; Massdriver doesn't define it. Use any key you like.
   match:
     md-environment: sandbox
     chaos: ["true", "yes"]

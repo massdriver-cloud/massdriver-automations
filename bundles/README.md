@@ -50,6 +50,10 @@ official, `website` and `aws-ecs-cluster` are examples in this repo, and `aws-ia
 An attribute value with commas, such as `api, web`, matches any of its values, where the config file accepts a
 list: the attributes of autodeploy-downstream rules, chaos-monkey's match, drift checks, freeze-guard windows, upgrade-train stages, stale-proposals' match, exclude, and mentions, and params-to-git mappings.
 
+> [!NOTE]
+> Attribute keys in the settings, such as `autodeploy`, `autorollback`, `chaos`, `github_repo`, or `status_hidden`,
+> are custom attributes you create in your organization. Massdriver doesn't define them; the automations read them.
+
 ## Kubernetes
 
 Depends on a [`massdriver-kubernetes-cluster`](https://github.com/massdriver-cloud/massdriver-resource-types/tree/main/massdriver-kubernetes-cluster).
@@ -78,8 +82,8 @@ and an optional `external_id`, or a type with `arn` and `token_level`, where the
 Massdriver identity token of that level. The `aws-ecs-cluster` type is an example in
 [examples/resource-types/aws-ecs-cluster](../examples/resource-types/aws-ecs-cluster). The bundle creates:
 
-- an ECS service with one Fargate task (ARM64). An init container writes the config file and router's **Scripts**
-  to task volumes, because the image has no shell.
+- an ECS service with one Fargate task (ARM64), or none when **Tasks** is 0, which pauses the automation. An init
+  container writes the config file and router's **Scripts** to task volumes, because the image has no shell.
 - a Secrets Manager secret with the secret environment variables, a CloudWatch log group, and a KMS key for both
 - a task execution role that can read only that secret and write only that log group
 - a target group with a health check on `/healthz`, and a rule for the host on the cluster's HTTPS listener

@@ -60,10 +60,10 @@ flowchart LR
 | 🔃 [pr-sync](automations/pr-sync) | none (reads GitHub on an interval) | Writes the pull requests of a project's GitHub repositories to the project's stash, so a note on the project lists their review, check, and merge state. |
 | 💬 [proposal-chatops](automations/proposal-chatops) | `deployment.proposed`, `deployment.approved`, `deployment.rejected` | Approve or reject proposed deployments from Slack. |
 | 📣 [release-notes](automations/release-notes) | `repo.published` | Posts new bundle versions, and the instances that can upgrade, to Slack and Teams. |
-| ⏪ [rollback-on-failure](automations/rollback-on-failure) | `deployment.failed` | Rolls an opted-in instance back to its last completed deployment when a deployment fails. |
+| ⏪ [rollback-on-failure](automations/rollback-on-failure) | `deployment.failed`, `deployment.completed`, `deployment.aborted` | Links, proposes, or approves a rollback to an opted-in instance's last completed deployment when a deployment fails. Before it approves, it plans the rollback, and leaves one that deletes or replaces resources for a person. |
 | 🔀 [router](automations/router) | configured per route | Runs HTTP requests, commands, and Massdriver API calls for the events that match configured routes. Commands use the `-scripts` image tag. |
 | 🏖️ [sandbox-on-join](automations/sandbox-on-join) | `group_membership.*`, `deployment.completed` | Forks a sandbox environment for each new group member, and removes it when they leave. |
-| 🏅 [scorecards](automations/scorecards) | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected`, `alarm.*`, `alarm_state.created`, `instance.*`, `repo.published`, `group_membership.*`, `stash_entry.*` | Scores instances against scorecards of jq checks over stash results and the API, rolls the scores up to environments and projects, and writes the facts they use: delivery, reliability, currency, pending changes, parity, and ownership. |
+| 🏅 [scorecards](automations/scorecards) | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected`, `alarm.*`, `alarm_state.created`, `instance.*`, `repo.published`, `group_membership.*`, `stash_entry.*` | Scores instances against scorecards of jq checks over stash results and the API, rolls the scores up to environments and projects, and writes the facts they use: delivery, reliability, freshness, pending changes, parity, and ownership. |
 | ⏰ [stale-proposals](automations/stale-proposals) | none (reads the API on a schedule) | Posts a digest of proposed deployments that wait too long for approval, with Slack mentions, and can reject the oldest. |
 | 📈 [stash-sync](automations/stash-sync) | none (reads metrics on an interval) | Copies CloudWatch and Prometheus metrics into stash entries, so widgets show health, usage, traffic, and banners. A simulate mode writes changing values for demos. |
 | 🚦 [statuspage](automations/statuspage) | `alarm.*`, `alarm_state.created`, `deployment.*`, `instance.*`, `stash_entry.*` | Serves a public status page from alarms, instances, deployments, and stash health and banners. |
@@ -150,6 +150,11 @@ rollback-on-failure:
     channel: "#deploys"
 ```
 
+> [!NOTE]
+> `autodeploy` here, and keys such as `autorollback`, `chaos`, and `status_hidden` in other automations, are custom
+> attributes you create in your organization. Massdriver doesn't define them; the automations read them. Use any
+> keys you like and set them in each automation's config.
+
 ```bash
 docker run -p 8080:8080 \
   -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
@@ -157,7 +162,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM=whsec_... \
   -e MASSDRIVER_SIGNING_SECRET_ROLLBACK_ON_FAILURE=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run
 ```
 
 `run` starts every automation in the config file. `run autodeploy-downstream` starts only the ones it names, and
@@ -382,7 +387,7 @@ Or with Docker:
 docker run --rm -p 8080:8080 \
   -v "$PWD/automations/autodeploy-downstream/config.example.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID -e MASSDRIVER_API_KEY -e MASSDRIVER_SIGNING_SECRET_AUTODEPLOY_DOWNSTREAM \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run
 ```
 
 To run more automations, put their sections in one file. The process listens on port 8080. Set `PORT` to change

@@ -12,7 +12,7 @@ params:
   - __name: Development
     image:
       repository: ghcr.io/massdriver-cloud/massdriver-automations
-      tag: '0.3'
+      tag: '0.4'
     ingress:
       dns_records: true
     logs:
@@ -20,7 +20,7 @@ params:
   - __name: Production
     image:
       repository: ghcr.io/massdriver-cloud/massdriver-automations
-      tag: '0.3'
+      tag: '0.4'
     ingress:
       dns_records: true
     logs:
@@ -48,9 +48,9 @@ params:
         tag:
           type: string
           title: Tag
-          description: The image tag, such as `0.3.0`. Pin a version so that a redeploy runs the same code. A deploy of
-            a tag that moves, such as `latest` or `0.3`, restarts the automation on the image the tag names then.
-          default: '0.3'
+          description: The image tag, such as `0.4.0`. Pin a version so that a redeploy runs the same code. A deploy of
+            a tag that moves, such as `latest` or `0.4`, restarts the automation on the image the tag names then.
+          default: '0.4'
           pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$
           message:
             pattern: Must be a valid image tag.
@@ -107,6 +107,16 @@ params:
           - 2922
           - 3288
           - 3653
+    desired_count:
+      type: integer
+      title: Tasks
+      description: '0 pauses the automation: no task runs, so it acts on no event and writes nothing. 1 runs it.'
+      default: 1
+      oneOf:
+      - const: 1
+        title: 1 (running)
+      - const: 0
+        title: 0 (paused)
     config:
       type: object
       title: Settings
@@ -400,6 +410,7 @@ ui:
   - image
   - ingress
   - logs
+  - desired_count
   - config
   - attributes
   - otel

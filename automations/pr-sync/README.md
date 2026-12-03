@@ -99,14 +99,15 @@ The config is the `pr-sync` section of the [config file](../../README.md#config-
 stops the automation at start.
 
 ```yaml
-interval: 2m
-key: github/prs
-label: Pull requests
-merged_window: 24h
-max_prs: 20
-projects:
-  - project: visits
-    repos: [tendwell-health/visits, tendwell-health/infra]
+pr-sync:
+  interval: 2m
+  key: github/prs
+  label: Pull requests
+  merged_window: 24h
+  max_prs: 20
+  projects:
+    - project: visits
+      repos: [tendwell-health/visits, tendwell-health/infra]
 ```
 
 | Key | Default | |
@@ -149,7 +150,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_PR_SYNC=whsec_... \
   -e GITHUB_TOKEN=github_pat_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run pr-sync
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run pr-sync
 ```
 
 ## Limits

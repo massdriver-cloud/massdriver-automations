@@ -1,6 +1,6 @@
 name: massdriver-scorecards
 description: 'Scores instances against scorecards of jq checks over stash results and the API, rolls the scores up to
-  environments and projects, and writes the facts they use: delivery, reliability, currency, pending changes, parity,
+  environments and projects, and writes the facts they use: delivery, reliability, freshness, pending changes, parity,
   and ownership. Runs on a Kubernetes cluster, with an event destination that sends it only the events it uses.'
 source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-scorecards
 version: 0.1.0
@@ -29,9 +29,9 @@ params:
         tag:
           type: string
           title: Tag
-          description: The image tag, such as `0.3.0`. Pin a version so that a redeploy runs the same code. A deploy of
-            a tag that moves, such as `latest` or `0.3`, restarts the automation on the image the tag names then.
-          default: '0.3'
+          description: The image tag, such as `0.4.0`. Pin a version so that a redeploy runs the same code. A deploy of
+            a tag that moves, such as `latest` or `0.4`, restarts the automation on the image the tag names then.
+          default: '0.4'
           pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$
           message:
             pattern: Must be a valid image tag.

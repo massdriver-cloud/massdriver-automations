@@ -93,28 +93,29 @@ The windows are in the config file. `timezone` applies to every window that does
 `exempt_groups` add to the top-level exempt groups.
 
 ```yaml
-timezone: America/New_York
-exempt_groups: [SRE]
-windows:
-  - name: weekend
-    match:
-      md-environment: prod
-    exempt_groups: [Release Managers]
-    weekly:
-      - from: Fri 17:00
-        to: Mon 08:00
-  - name: thanksgiving
-    match:
-      md-environment: [prod, staging]
-    from: 2026-11-26
-    to: 2026-11-30 08:00
-  - name: payments-quarter-close
-    timezone: Europe/London
-    actions: [instance:deploy, environment:deploy]
-    match:
-      md-project: payments
-    from: 2026-12-31T00:00:00Z
-    to: 2027-01-02T00:00:00Z
+freeze-guard:
+  timezone: America/New_York
+  exempt_groups: [SRE]
+  windows:
+    - name: weekend
+      match:
+        md-environment: prod
+      exempt_groups: [Release Managers]
+      weekly:
+        - from: Fri 17:00
+          to: Mon 08:00
+    - name: thanksgiving
+      match:
+        md-environment: [prod, staging]
+      from: 2026-11-26
+      to: 2026-11-30 08:00
+    - name: payments-quarter-close
+      timezone: Europe/London
+      actions: [instance:deploy, environment:deploy]
+      match:
+        md-project: payments
+      from: 2026-12-31T00:00:00Z
+      to: 2027-01-02T00:00:00Z
 ```
 
 | Field | |
@@ -245,7 +246,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_SIGNING_SECRET_FREEZE_GUARD=whsec_... \
   -e FREEZE_ADMIN_TOKEN=... \
   -e SLACK_BOT_TOKEN=xoxb-... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run freeze-guard
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run freeze-guard
 ```
 
 The config file is read at start. Restart the service after you change it. When you remove or rename a window,

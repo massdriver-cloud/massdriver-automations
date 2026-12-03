@@ -47,6 +47,11 @@ The impact of an alarm and of a down stash health comes from, in order:
 The site shows only instances that are `PROVISIONED` or `FAILED`. It hides instances that are `INITIALIZED` or
 `DECOMMISSIONED`, and instances with the attribute `status_hidden=true`.
 
+> [!NOTE]
+> `status_impact`, `status_hidden`, and `status_title` are custom attributes you create in your organization.
+> Massdriver doesn't define them; this automation reads them. Use any keys you like and set `attributes.impact`,
+> `attributes.hidden`, and `attributes.title` to match.
+
 An incident opens when a row becomes degraded or worse, and resolves when the row is operational or under
 maintenance again. Uptime counts partial and major outages as downtime. Degraded performance and maintenance
 are not downtime.
@@ -74,11 +79,12 @@ The config is the `statuspage` section of the [config file](../../README.md#conf
 stops the automation at start. The smallest config is:
 
 ```yaml
-pages:
-  - title: Acme
-    environments:
-      - id: api-prod
-        title: Production
+statuspage:
+  pages:
+    - title: Acme
+      environments:
+        - id: api-prod
+          title: Production
 ```
 
 | Key | Default | |
@@ -104,7 +110,7 @@ pages:
 | `announcements` | | Banners: `message`, `level` (`info`, `warning`, `critical`), `url`, `pages` (slugs), `starts_at`, `ends_at`. |
 | `maintenance` | | Windows: `title`, `description`, `starts_at`, `ends_at`, `environments` (ids), `components` (titles). |
 | `pages[].title` | | Required. |
-| `pages[].slug` | from the title | The path of the page. The first page is also at `/`. |
+| `pages[].slug` | from the title | The path of the page. The first page is also at `/statuspage/`. |
 | `pages[].description` | | Text under the header. |
 | `pages[].environments[].id` | | Required. The environment identifier, such as `api-prod`. |
 | `pages[].environments[].title` | | Required. The title that the page shows. |
@@ -190,7 +196,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_STATUSPAGE=whsec_... \
   -e STATE_DIR=/state \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run statuspage
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run statuspage
 ```
 
 The image runs as user `65532`. That user must be able to write to `STATE_DIR` and `output_dir`.

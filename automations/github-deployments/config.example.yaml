@@ -13,7 +13,8 @@ github-deployments:
     # The environment variable that holds the GitHub token. The token needs the Deployments: write and
     # Metadata: read repository permissions (fine-grained), or the repo_deployment scope (classic).
     token_env: GITHUB_TOKEN
-    # The instance attribute that names the repository, as owner/name.
+    # The instance attribute that names the repository, as owner/name. github_repo and github_ref are custom
+    # attributes you create in your organization; Massdriver doesn't define them. Use any keys you like.
     repo_attribute: github_repo
     # The instance attribute that names the ref. Without it, the deployment uses the repository's default branch.
     ref_attribute: github_ref

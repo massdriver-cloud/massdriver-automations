@@ -36,6 +36,10 @@ Every key is optional. See [config.example.yaml](config.example.yaml).
 |---|---|---|
 | `title` | `Cloud costs` | The dashboard's title. |
 | `dimensions` | `md-project`, `md-environment`, `md-component`, `bundle` | The instance attributes to group and filter by. `bundle` is the bundle name. |
+
+> [!NOTE]
+> Keys such as `team` and `cost_center` are custom attributes you create in your organization. Massdriver
+> doesn't define them; add any of yours to `dimensions`.
 | `refresh` | `1h` | How often to read the costs. At least `1m`. |
 | `history_days` | `90` | Days of daily history to keep, from 1 to 731. |
 | `public` | `false` | Serves the dashboard without a password. |
@@ -77,7 +81,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_SIGNING_SECRET_COST_EXPLORER=whsec_... \
   -e COST_EXPLORER_PASSWORD=... \
   -e STATE_DIR=/state \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run cost-explorer
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run cost-explorer
 ```
 
 Open `http://localhost:8080/cost-explorer/` and sign in as `massdriver`.

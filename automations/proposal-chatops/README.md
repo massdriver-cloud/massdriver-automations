@@ -38,6 +38,10 @@ The config is the `proposal-chatops` section of the [config file](../../README.m
 | `slack.channel_attribute` | | An attribute key. When the instance has this attribute, its value names the channel instead of `slack.channel`. |
 | `slack.allowed_users` | | Slack user IDs that can click the buttons. Empty allows everybody in the channel. |
 
+> [!NOTE]
+> The key of `slack.channel_attribute`, such as `slack_channel`, is a custom attribute you create in your
+> organization. Massdriver doesn't define it; this automation reads it.
+
 The service account needs `instance:deploy` on the instances. Massdriver gates approval and rejection with that
 permission.
 
@@ -72,7 +76,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_SIGNING_SECRET_PROPOSAL_CHATOPS=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
   -e SLACK_SIGNING_SECRET=... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run proposal-chatops
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run proposal-chatops
 ```
 
 Massdriver and Slack must both reach the service: `/proposal-chatops/hooks/massdriver` and `/proposal-chatops/slack/interactions`.

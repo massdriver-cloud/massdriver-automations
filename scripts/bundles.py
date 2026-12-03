@@ -198,7 +198,8 @@ def automations(k8s):
                           message={"pattern": "Must be lowercase letters, numbers, and hyphens."}),
                 "downstream": values_map("Dependent attributes",
                                          "Attributes that a dependent must have to deploy, such as `autodeploy` = "
-                                         "`true`."),
+                                         "`true`. `autodeploy` is a custom attribute you create; Massdriver "
+                                         "doesn't define it."),
                 "upstream": values_map("Upstream attributes",
                                        "Attributes that the instance that deployed must have. Empty matches every "
                                        "instance."),
@@ -427,7 +428,8 @@ def automations(k8s):
         config=obj("GitHub", {
             "github": obj("GitHub", {
                 "repo_attribute": s("Repository attribute", "The instance attribute that names the repository, as "
-                                    "`owner/name`.", default="github_repo"),
+                                    "`owner/name`. A custom attribute you create; Massdriver doesn't define it.",
+                                    default="github_repo"),
                 "ref_attribute": s("Ref attribute", "The instance attribute that names the ref. Without it, the "
                                    "deployment uses the default branch.", default="github_ref"),
                 "environment_name": choice("GitHub environment",
@@ -614,7 +616,8 @@ def automations(k8s):
                 "channel": s("Channel", "The channel for proposals. Invite the app to a private channel.",
                              default="#deploys", **CHANNEL),
                 "channel_attribute": s("Channel attribute", "An instance attribute whose value names the channel "
-                                       "for its proposals.", examples=["slack_channel"]),
+                                       "for its proposals. A custom attribute you create; Massdriver doesn't "
+                                       "define it.", examples=["slack_channel"]),
                 "allowed_users": arr("Allowed users", s("Slack user ID", pattern="^[UW][A-Z0-9]+$",
                                                         message={"pattern": "Must be a Slack user ID, such as "
                                                                             "U012ABCDEF."}),
@@ -646,20 +649,31 @@ def automations(k8s):
     # ---------------------------------------------------------------- rollback-on-failure
     out["rollback-on-failure"] = dict(
         title="Rollback on failure",
-        description="When a deployment of an opted-in instance fails, deploys its last completed deployment again.",
+        description="When a deployment of an opted-in instance fails, links, proposes, or approves a rollback to its "
+                    "last completed deployment. The instance's custom attribute picks which.",
         config=obj("Rollback", {
-            "attribute": obj("Opt-in attribute", {
+            "attribute": obj("Policy attribute", {
                 "key": s("Key", default="autorollback"),
-                "value": s("Value", default="true"),
-            }, "Instances with this attribute roll back. The key must be a component custom attribute that allows "
-               "the value.", required=["key", "value"]),
-            "slack": slack("The channel for rollback notices. The result is a reply in the notice's thread. Empty "
-                           "posts nothing."),
+            }, "The custom attribute whose value is an instance's policy: `manual` posts a link to roll back, "
+               "`propose` proposes the rollback, and `auto` proposes it and approves it when its plan deletes and "
+               "replaces nothing. Any other value leaves the instance alone. Massdriver doesn't define this "
+               "attribute: create it as a component custom attribute with those three values.", required=["key"]),
+            "guard": obj("Destructive-change guard", {
+                "allow_replace": b("Allow deletes and replacements",
+                                   "`auto` approves a rollback even when its plan deletes or replaces resources."),
+                "allow_replace_attribute": s("Allow attribute",
+                                             "A custom attribute you create. An instance whose value for it is "
+                                             "`true` allows deletes and replacements. Empty reads no attribute.",
+                                             examples=["rollback_allow_replace"]),
+            }, "Before `auto` approves a rollback, the automation plans it. A plan that deletes or replaces a "
+               "resource leaves the rollback as a proposal."),
+            "slack": slack("The channel for rollback notices. The guard's decision and the result are replies in "
+                           "the notice's thread. Empty posts nothing."),
             "massdriver": massdriver_ui(),
             "results": results_ui(),
         }, required=["attribute"]),
         extra={"attributes": ATTRIBUTES},
-        ui={"ui:order": ["attribute", "slack", "massdriver", "results"]},
+        ui={"ui:order": ["attribute", "guard", "slack", "massdriver", "results"]},
     )
 
     # ---------------------------------------------------------------- router
@@ -715,7 +729,7 @@ def automations(k8s):
         title="Scorecards",
         description="Scores instances against scorecards of jq checks over stash results and the API, rolls the "
                     "scores up to environments and projects, and writes the facts they use: delivery, "
-                    "reliability, currency, pending changes, parity, and ownership.",
+                    "reliability, freshness, pending changes, parity, and ownership.",
         config=s("Settings (YAML)", f"The YAML config of scorecards. See the [scorecards README]"
                  f"({README.format('scorecards')}).",
                  default="interval: 1h\nscorecards:\n  - name: production-readiness\n"
@@ -885,7 +899,8 @@ def automations(k8s):
                 "hidden": s("Hidden attribute", "`true` hides the instance.", default="status_hidden"),
                 "impact": s("Impact attribute", "Sets the impact of the instance's alarms.",
                             default="status_impact"),
-            }),
+            }, "Custom attributes you create in your organization. Massdriver doesn't define them; the status page "
+               "reads them."),
             "output_dir": s("Output directory", "Writes the static site here after each change, to serve or sync "
                             "elsewhere. Empty writes no files.", pattern="^(/.+)?$"),
         }, required=["site", "pages"]),
@@ -897,7 +912,7 @@ def automations(k8s):
                      "accent_color": {"ui:widget": "color"},
                      "footer_links": {"ui:options": {"itemTitle": "{{title}}"}}},
             "pages": {"ui:options": {"itemTitle": "{{title}}"}, "items": {"ui:order": ["title", "slug", "description", "environments"],
-                                "description": {"ui:widget": "textarea", "ui:options": {"rows": 2}},
+                   "description": {"ui:widget": "textarea", "ui:options": {"rows": 2}},
                                 "environments": {"ui:options": {"itemTitle": "{{title}} ({{id}})"}, "items": {
                                     "ui:order": ["id", "title", "description", "components"],
                                     "components": {"ui:options": {"itemTitle": "{{title}}"}, "items": {"ui:order": ["title", "description", "match",
@@ -980,13 +995,13 @@ SECRET_DEFS = {
                             "description": "The basic auth password of `prometheus.username`, for "
                                            "`prometheus.password_env: PROMETHEUS_PASSWORD`."},
     "COST_EXPLORER_PASSWORD": {"title": "Dashboard password",
-                               "description": "The basic auth password. The user is the `username` in the settings, "
+                  "description": "The basic auth password. The user is the `username` in the settings, "
                                               "`massdriver` by default."},
     "CHAOS_MONKEY_RUN_TOKEN": {"title": "Run token",
-                               "description": "Callers of `POST /chaos-monkey/run` send it as "
+                  "description": "Callers of `POST /chaos-monkey/run` send it as "
                                               "`Authorization: Bearer <token>`."},
     "STALE_PROPOSALS_RUN_TOKEN": {"title": "Run token",
-                                  "description": "Callers of `POST /stale-proposals/run` send it as "
+                     "description": "Callers of `POST /stale-proposals/run` send it as "
                                                  "`Authorization: Bearer <token>`."},
     "DRIFT_RUN_TOKEN": {"title": "Run token",
                         "description": "Callers of `POST /drift/run` send it as `Authorization: Bearer <token>`."},
@@ -1009,19 +1024,19 @@ SECRET_DEFS = {
     "INCIDENT_IO_API_KEY": {"title": "incident.io API key",
                             "description": "Needs `schedules.view` and `escalation_paths.view`."},
     "OTEL_EXPORTER_OTLP_HEADERS": {"title": "OTLP headers",
-                                   "description": "Headers for the OTLP endpoint, as `key=value` pairs separated by "
+                      "description": "Headers for the OTLP endpoint, as `key=value` pairs separated by "
                                                   "commas, such as `authorization=Bearer abc123`."},
 }
 # One secret name can need different access in different automations.
 SECRET_OVERRIDES = {
     "params-to-git": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                       "description": "Needs `Contents` write, and `Pull requests` write for the "
+                          "description": "Needs `Contents` write, and `Pull requests` write for the "
                                                       "pull request strategy, or the `repo` scope."}},
     "leaderboard": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                     "description": "Needs `Pull requests` and `Contents` read, or the `repo` scope "
+                        "description": "Needs `Pull requests` and `Contents` read, or the `repo` scope "
                                                     "for private repositories."}},
     "pr-sync": {"GITHUB_TOKEN": {"title": "GitHub token",
-                                 "description": "Needs `Pull requests`, `Commit statuses`, and `Contents` read, or "
+                    "description": "Needs `Pull requests`, `Commit statuses`, and `Contents` read, or "
                                                 "the `repo` scope for private repositories."}},
 }
 
@@ -1056,7 +1071,7 @@ HOST = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
 HOST_MESSAGE = {"pattern": "Must be a lowercase DNS name, such as drift.automations.acme.com."}
 
 # The newest release. Automations it does not have default to `latest` until a release has them.
-RELEASE_TAG = "0.3"
+RELEASE_TAG = "0.4"
 RELEASED = {
     "audit-archiver", "autodeploy-downstream", "bundle-scanner", "chaos-monkey", "cost-explorer", "drift",
     "freeze-guard", "github-deployments", "leaderboard", "log-results", "oncall", "params-to-git", "pr-sync",
@@ -1069,7 +1084,7 @@ def image(name):
     return obj("Image", {
         "repository": s("Repository", "The automations image. bundle-scanner adds `-scanner` to the tag, and router "
                         "adds `-scripts` when it runs commands.", default="ghcr.io/massdriver-cloud/massdriver-automations"),
-        "tag": s("Tag", "The image tag, such as `0.3.0`. Pin a version so that a redeploy runs the same code. A deploy of a tag that moves, such as `latest` or `0.3`, restarts the automation on the image the tag names then.",
+        "tag": s("Tag", "The image tag, such as `0.4.0`. Pin a version so that a redeploy runs the same code. A deploy of a tag that moves, such as `latest` or `0.4`, restarts the automation on the image the tag names then.",
                  default=RELEASE_TAG if name in RELEASED else "latest", pattern="^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$",
                  message={"pattern": "Must be a valid image tag."}),
     }, required=["repository", "tag"])
@@ -1106,6 +1121,13 @@ LOGS = obj("Logs", {"retention_days": i("Retention (days)", "Days that CloudWatc
                                               1827, 2192, 2557, 2922, 3288, 3653])}, required=["retention_days"])
 
 
+# A second task would act on each event twice, so 1 is the most.
+DESIRED_COUNT = {"type": "integer", "title": "Tasks",
+                 "description": "0 pauses the automation: no task runs, so it acts on no event and writes nothing. "
+                                "1 runs it.",
+                 "default": 1, "oneOf": [{"const": 1, "title": "1 (running)"}, {"const": 0, "title": "0 (paused)"}]}
+
+
 def presets(props):
     # Development and production differ only in how long CloudWatch keeps the logs.
     image = {k: v["default"] for k, v in props["image"]["properties"].items()}
@@ -1123,10 +1145,11 @@ def manifest(name, a, k8s):
     props = {"image": image(name), "ingress": ingress(k8s, name)}
     if not k8s:
         props["logs"] = LOGS
+        props["desired_count"] = DESIRED_COUNT
     props["config"] = a["config"] if a["config"]["type"] != "object" else {**a["config"], "title": "Settings"}
     props.update(a["extra"])
     props["otel"] = OTEL
-    required = [k for k in props if k not in ("otel", "scripts")]
+    required = [k for k in props if k not in ("otel", "scripts", "desired_count")]
 
     ui = {"ui:order": list(props) + ["*"], "image": {"ui:order": ["repository", "tag"]},
           "ingress": {"ui:order": list(props["ingress"]["properties"])}}

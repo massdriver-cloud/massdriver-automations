@@ -41,6 +41,10 @@ in the organization. A custom attribute such as `chaos=true` on the components o
 with `md-environment`, keeps it to the places you choose. Attribute keys must match
 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`, and a key must be a custom attribute before you set it.
 
+> [!NOTE]
+> `chaos` is a custom attribute you create in your organization. Massdriver doesn't define it; this
+> automation reads whatever keys `match` names. Use any key you like.
+
 ## Configuration
 
 | Variable | |
@@ -137,7 +141,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_CHAOS_MONKEY=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run chaos-monkey
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run chaos-monkey
 ```
 
 ## Limits

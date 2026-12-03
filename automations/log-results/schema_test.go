@@ -3,11 +3,13 @@ package logresults
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/massdriver-cloud/massdriver-automations/internal/widgetschema"
+	"github.com/massdriver-cloud/massdriver-automations/pkg/massdriver"
 )
 
 func TestExampleRulesWriteValuesTheWidgetCatalogAccepts(t *testing.T) {
@@ -51,5 +53,24 @@ func TestLongMessagesFitTheStepWidget(t *testing.T) {
 	_ = json.Unmarshal([]byte(entries[0].Value), &step)
 	if n := utf8.RuneCountInString(step["message"].(string)); n != 280 {
 		t.Fatalf("message has %d characters, want 280", n)
+	}
+}
+
+func TestReadPlanChanges(t *testing.T) {
+	c, ok, err := ReadPlanChanges(t.Context(), strings.NewReader(fixture(t, "opentofu-plan-replace.log")))
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	want := massdriver.Changes{Tool: "opentofu", Add: 1, Change: 1, Destroy: 2, Replace: 1, Resources: []massdriver.ChangedResource{
+		{Address: "aws_cloudwatch_metric_alarm.cpu", Action: "delete"},
+		{Address: "aws_db_instance.main", Action: "replace"},
+		{Address: "aws_db_parameter_group.main", Action: "update"},
+	}}
+	if !reflect.DeepEqual(c, want) {
+		t.Fatalf("changes = %+v", c)
+	}
+
+	if _, ok, err := ReadPlanChanges(t.Context(), strings.NewReader(fixture(t, "helm-upgrade.log"))); ok || err != nil {
+		t.Fatalf("helm: ok=%v err=%v", ok, err)
 	}
 }

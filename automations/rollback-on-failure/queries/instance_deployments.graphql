@@ -22,4 +22,8 @@ query InstanceDeployments($org: ID!, $instance: ID!) {
   ) {
     items { id message }
   }
+  instance(organizationId: $org, id: $instance) {
+    resolvedVersion
+    changedDependencies
+  }
 }

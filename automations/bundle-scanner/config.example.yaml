@@ -11,7 +11,8 @@ bundle-scanner:
   # Default: HIGH.
   fail_severity: HIGH
 
-  # A repo custom attribute that records the result as passed or failed. Empty sets no attribute.
+  # A repo custom attribute that records the result as passed or failed. Empty sets no attribute. You create the
+  # attribute in your organization; Massdriver doesn't define it. Use any key you like.
   result_attribute: iac_scan
 
   # The longest time for one bundle version: the pull and every scanner. Default: 10m.

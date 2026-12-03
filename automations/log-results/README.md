@@ -53,20 +53,21 @@ that is not valid jq stops the automation at start.
 ## Rules
 
 ```yaml
-rules:
-  - name: opentofu-changes
-    match:
-      md-environment: [staging, prod]
-    actions: [PROVISION, PLAN]
-    detect: (OpenTofu|Terraform) has been successfully initialized
-    patterns:
-      - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
-      - (?P<no_changes>No changes\.)
-    mode: sum
-    key: changes/src
-    label: OpenTofu changes
-    format: json
-    value: '{tool: "opentofu", add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}'
+log-results:
+  rules:
+    - name: opentofu-changes
+      match:
+        md-environment: [staging, prod]
+      actions: [PROVISION, PLAN]
+      detect: (OpenTofu|Terraform) has been successfully initialized
+      patterns:
+        - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
+        - (?P<no_changes>No changes\.)
+      mode: sum
+      key: changes/src
+      label: OpenTofu changes
+      format: json
+      value: '{tool: "opentofu", add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}'
 ```
 
 | Field | Default | |
@@ -76,7 +77,7 @@ rules:
 | `actions` | every action in `actions` | The deployment actions this rule reads. |
 | `detect` | none | A regular expression that must match a line of the logs, or the rule writes nothing. |
 | `patterns` | | Required. Regular expressions in [Go RE2 syntax](https://github.com/google/re2/wiki/Syntax), each matched against every line. Named groups, `(?P<name>...)`, are the captures. |
-| `mode` | `last` | Which match gives each capture its value. `last`: the last match. `first`: the first match. `sum`: whole numbers add up across matches, such as the plans of a bundle's steps; text keeps the last match. |
+| `mode` | `last` | Which match gives each capture its value. `last`: the last match. `first`: the first match. `sum`: whole numbers add up across matches, such as the plans of a bundle's steps; text keeps the last match. `all`: a list of every match, in log order, such as each resource line of a plan. |
 | `key` | | Required. The key under `results.prefix`. Letters, digits, `_`, `.`, `/`, and `-`. |
 | `label` | the rule's name | The name of the row in **Deployment metadata**. |
 | `format` | `json` | `json` or `text`. |
@@ -111,45 +112,56 @@ The examples write keys in the shapes of the proposed deployment results: `step/
 ### OpenTofu and Terraform
 
 ```yaml
-rules:
-  - name: opentofu-step
-    detect: (OpenTofu|Terraform) has been successfully initialized
-    patterns:
-      - (?P<tool>OpenTofu|Terraform) has been successfully initialized
-      - (?:OpenTofu|Terraform) v(?:ersion:\s*)?(?P<tool_version>\d+\.\d+\.\d+)
-      - (?P<message>(?:Apply|Destroy) complete! Resources:.*|Plan:.*|No changes\.)
-      # OpenTofu boxes its errors with U+2502. The provisioner's own last line, Error: exit status 1, has
-      # no box. Checkov fails a Massdriver deployment whose params hold a character outside ASCII, so the escape.
-      - '\x{2502} Error: (?P<error>.+)'
-    key: step/src
-    label: OpenTofu step
-    value: >-
-      {tool: (.tool | ascii_downcase), tool_version, action: $action, status: $status,
-       message: ((.error // .message) | if . then tostring | .[:280] else . end)}
-      | with_entries(select(.value != null))
+log-results:
+  rules:
+    - name: opentofu-step
+      detect: (OpenTofu|Terraform) has been successfully initialized
+      patterns:
+        - (?P<tool>OpenTofu|Terraform) has been successfully initialized
+        - (?:OpenTofu|Terraform) v(?:ersion:\s*)?(?P<tool_version>\d+\.\d+\.\d+)
+        - (?P<message>(?:Apply|Destroy) complete! Resources:.*|Plan:.*|No changes\.)
+        # OpenTofu boxes its errors with U+2502. The provisioner's own last line, Error: exit status 1, has
+        # no box. Checkov fails a Massdriver deployment whose params hold a character outside ASCII, so the escape.
+        - '\x{2502} Error: (?P<error>.+)'
+      key: step/src
+      label: OpenTofu step
+      value: >-
+        {tool: (.tool | ascii_downcase), tool_version, action: $action, status: $status,
+         message: ((.error // .message) | if . then tostring | .[:280] else . end)}
+        | with_entries(select(.value != null))
 
-  - name: opentofu-changes
-    detect: (OpenTofu|Terraform) has been successfully initialized
-    patterns:
-      - (?P<tool>OpenTofu|Terraform) has been successfully initialized
-      - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
-      - (?P<no_changes>No changes\.)
-    mode: sum
-    key: changes/src
-    label: OpenTofu changes
-    value: >-
-      {tool: (.tool | ascii_downcase), add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}
+    - name: opentofu-changes
+      detect: (OpenTofu|Terraform) has been successfully initialized
+      patterns:
+        - (?P<tool>OpenTofu|Terraform) has been successfully initialized
+        - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
+        - (?P<no_changes>No changes\.)
+        - '^\s*# (?P<address>\S.*?)(?: is tainted, so)? (?P<verb>will be created|will be updated in-place|will be destroyed|must be replaced|will be replaced, as requested)$'
+      mode: all
+      key: changes/src
+      label: OpenTofu changes
+      value: >-
+        {"will be created": "create", "will be updated in-place": "update", "will be destroyed": "delete",
+         "must be replaced": "replace", "will be replaced, as requested": "replace"} as $actions
+        | def total: (. // []) | add // 0;
+        ([range(.address | length) as $i | {address: .address[$i], action: $actions[.verb[$i]]}]
+         | unique | sort_by(.action | IN("delete", "replace") | not)) as $resources
+        | {tool: (.tool[0] | ascii_downcase), add: (.add | total), change: (.change | total),
+           destroy: (.destroy | total)}
+          + (if $resources == [] then {} else
+               {replace: ($resources | map(select(.action == "replace")) | length), resources: $resources[:50]}
+             end)
 
-  - name: checkov
-    detect: 'Passed checks: \d+'
-    patterns:
-      - 'By (?:Prisma Cloud|bridgecrew\.io) \| version: (?P<tool_version>\d+\.\d+\.\d+)'
-      - 'Passed checks: (?P<passed>\d+), Failed checks: (?P<failed>\d+), Skipped checks: (?P<skipped>\d+)'
-    mode: sum
-    key: compliance/src/checkov
-    label: Checkov
-    value: >-
-      {tool: "checkov", tool_version, passed, failed, skipped} | with_entries(select(.value != null))
+    - name: checkov
+      detect: 'Passed checks: \d+'
+      patterns:
+        - 'By (?:Prisma Cloud|bridgecrew\.io) \| version: (?P<tool_version>\d+\.\d+\.\d+)'
+        - 'Passed checks: (?P<passed>\d+), Failed checks: (?P<failed>\d+), Skipped checks: (?P<skipped>\d+)'
+      mode: sum
+      key: compliance/src/checkov
+      label: Checkov
+      value: >-
+        {tool: "checkov", tool_version, passed, failed, skipped} | with_entries(select(.value != null))
 ```
 
 On a `PROVISION` with Checkov, these write:
@@ -157,8 +169,12 @@ On a `PROVISION` with Checkov, these write:
 | Key | Value |
 |---|---|
 | `md/v1/step/src` | `{"tool": "opentofu", "action": "apply", "status": "succeeded", "message": "Apply complete! Resources: 2 added, 1 changed, 0 destroyed."}` |
-| `md/v1/changes/src` | `{"tool": "opentofu", "add": 2, "change": 1, "destroy": 0}` |
+| `md/v1/changes/src` | `{"tool": "opentofu", "add": 2, "change": 1, "destroy": 0, "replace": 0, "resources": [{"address": "aws_s3_bucket.logs", "action": "create"}, ...]}` |
 | `md/v1/compliance/src/checkov` | `{"tool": "checkov", "tool_version": "3.2.469", "passed": 36, "failed": 2, "skipped": 4}` |
+
+`opentofu-changes` lists each resource the plan changes, deletes and replacements first, up to the widget's 50.
+[rollback-on-failure](../rollback-on-failure) reads plans with this rule from `config.example.yaml`, so its guard sees
+a plan as this widget shows it.
 
 OpenTofu prints its version only with `TF_LOG` set, such as the provisioner's `log_level: INFO`, so `tool_version`
 is often absent. On a failed deployment, `message` is the last `Error:` line.
@@ -169,22 +185,23 @@ each of them.
 ### Helm
 
 ```yaml
-rules:
-  - name: helm-step
-    detect: '^REVISION: \d+'
-    patterns:
-      - '^NAME: (?P<release>\S+)'
-      - '^NAMESPACE: (?P<namespace>\S+)'
-      - '^STATUS: (?P<release_status>\S+)'
-      - '^REVISION: (?P<revision>\d+)'
-      - 'Helm chart: .*\(version (?P<chart_version>[^)\s]+)\)'
-      - '^Error: (?P<error>.+)'
-    key: step/src
-    label: Helm release
-    value: >-
-      {tool: "helm", action: $action, status: $status,
-       message: ((.error // "\(.release) revision \(.revision) \(.release_status) in \(.namespace)"
-                 + (if .chart_version then ", chart \(.chart_version)" else "" end)) | tostring | .[:280])}
+log-results:
+  rules:
+    - name: helm-step
+      detect: '^REVISION: \d+'
+      patterns:
+        - '^NAME: (?P<release>\S+)'
+        - '^NAMESPACE: (?P<namespace>\S+)'
+        - '^STATUS: (?P<release_status>\S+)'
+        - '^REVISION: (?P<revision>\d+)'
+        - 'Helm chart: .*\(version (?P<chart_version>[^)\s]+)\)'
+        - '^Error: (?P<error>.+)'
+      key: step/src
+      label: Helm release
+      value: >-
+        {tool: "helm", action: $action, status: $status,
+         message: ((.error // "\(.release) revision \(.revision) \(.release_status) in \(.namespace)"
+                   + (if .chart_version then ", chart \(.chart_version)" else "" end)) | tostring | .[:280])}
 ```
 
 ```json
@@ -198,34 +215,35 @@ chart has none. A `PLAN` runs `helm upgrade --dry-run`, and its status is `pendi
 ### Bicep and ARM
 
 ```yaml
-rules:
-  - name: bicep-step
-    detect: 'Deploying stack |"provisioningState"'
-    patterns:
-      - 'Deploying stack (?P<stack>[^\s.]+)'
-      - '"provisioningState": "(?P<provisioning_state>\w+)"'
-      - (?P<message>Stack \S+ (?:deployed successfully|deployment failed)\.)
-      - '(?:ERROR|Error): (?P<error>.+)'
-    key: step/src
-    label: Bicep deployment
-    value: >-
-      {tool: "bicep", action: $action, status: $status,
-       message: (.error // ([.message, (.provisioning_state | if . then "Provisioning state: \(ascii_downcase)." else . end)]
-                 | map(select(. != null)) | join(" ")) | tostring | .[:280])}
+log-results:
+  rules:
+    - name: bicep-step
+      detect: 'Deploying stack |"provisioningState"'
+      patterns:
+        - 'Deploying stack (?P<stack>[^\s.]+)'
+        - '"provisioningState": "(?P<provisioning_state>\w+)"'
+        - (?P<message>Stack \S+ (?:deployed successfully|deployment failed)\.)
+        - '(?:ERROR|Error): (?P<error>.+)'
+      key: step/src
+      label: Bicep deployment
+      value: >-
+        {tool: "bicep", action: $action, status: $status,
+         message: (.error // ([.message, (.provisioning_state | if . then "Provisioning state: \(ascii_downcase)." else . end)]
+                   | map(select(. != null)) | join(" ")) | tostring | .[:280])}
 
-  - name: bicep-what-if
-    detect: 'Resource changes:'
-    patterns:
-      - 'Resource changes:.*?(?P<add>\d+) to create'
-      - 'Resource changes:.*?(?P<change>\d+) to modify'
-      - 'Resource changes:.*?(?P<destroy>\d+) to delete'
-      - 'Resource changes:.*?(?P<no_op>\d+) no change'
-      - '(?P<nothing>Resource changes: no change)'
-    mode: sum
-    key: changes/src
-    label: What-if changes
-    value: >-
-      {tool: "bicep", add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0), no_op: (.no_op // 0)}
+    - name: bicep-what-if
+      detect: 'Resource changes:'
+      patterns:
+        - 'Resource changes:.*?(?P<add>\d+) to create'
+        - 'Resource changes:.*?(?P<change>\d+) to modify'
+        - 'Resource changes:.*?(?P<destroy>\d+) to delete'
+        - 'Resource changes:.*?(?P<no_op>\d+) no change'
+        - '(?P<nothing>Resource changes: no change)'
+      mode: sum
+      key: changes/src
+      label: What-if changes
+      value: >-
+        {tool: "bicep", add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0), no_op: (.no_op // 0)}
 ```
 
 | Key | Value |
@@ -253,7 +271,7 @@ Or with Docker:
 
 ```bash
 docker run --rm -i -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 test log-results -action PLAN < deploy.log
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 test log-results -action PLAN < deploy.log
 ```
 
 ```text
@@ -318,7 +336,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_LOG_RESULTS=whsec_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run log-results
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run log-results
 ```
 
 ## Limits

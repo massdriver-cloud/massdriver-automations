@@ -17,6 +17,8 @@ templating: mustache
   - {{title}}: {{#environments}}`{{id}}` {{/environments}}
 {{/params.config.pages}}
 
+> **Note:** `status_title`, `status_hidden`, and `status_impact` (or the keys in **Instance attributes**) are custom attributes you create in your organization. Massdriver doesn't define them; this automation reads them.
+
 ## Read the logs
 
 The service name is cut short to fit AWS limits, so look it up:

@@ -41,8 +41,8 @@ type Reliability struct {
 	LastFiredAt           string   `json:"last_fired_at,omitempty"`
 }
 
-// Currency is the value of md/v1/currency.
-type Currency struct {
+// Freshness is the value of md/v1/freshness.
+type Freshness struct {
 	Tool              string `json:"tool"`
 	Version           string `json:"version"`
 	Latest            string `json:"latest"`
@@ -249,13 +249,13 @@ func entityString(data map[string]any, key string) string {
 	return s
 }
 
-// currency compares the version an instance runs with the published versions of its bundle. A stable version is
+// freshness compares the version an instance runs with the published versions of its bundle. A stable version is
 // compared with the stable versions by semantic version. A development build is compared by publish time with every
 // version published after it, because a build of 1.2.0-dev is newer work than the 1.2.0 it is named after. ok is
 // false for an instance that was never deployed or a bundle with no version.
-func currency(now time.Time, deployed string, tags []Tag) (Currency, bool) {
+func freshness(now time.Time, deployed string, tags []Tag) (Freshness, bool) {
 	if deployed == "" || len(tags) == 0 {
-		return Currency{}, false
+		return Freshness{}, false
 	}
 	newest := tags[0]
 	for _, t := range tags {
@@ -274,7 +274,7 @@ func currency(now time.Time, deployed string, tags []Tag) (Currency, bool) {
 			}
 		}
 	}
-	c := Currency{Tool: tool, Version: clip(deployed, 128), Latest: clip(newest.Tag, 128),
+	c := Freshness{Tool: tool, Version: clip(deployed, 128), Latest: clip(newest.Tag, 128),
 		LatestPublishedAt: timestamp(newest.CreatedAt)}
 	var oldestNewer time.Time
 	for _, t := range tags {

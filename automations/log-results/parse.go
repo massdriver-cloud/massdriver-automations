@@ -169,6 +169,9 @@ func (s *state) merge(re *regexp.Regexp, line string, idx []int) {
 			if !seen {
 				s.captures[name] = v
 			}
+		case ModeAll:
+			list, _ := old.([]any)
+			s.captures[name] = append(list, v)
 		case ModeSum:
 			a, aok := old.(int)
 			b, bok := v.(int)

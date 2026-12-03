@@ -72,7 +72,12 @@ func TestExampleRulesReadProvisionerLogs(t *testing.T) {
 		{"opentofu-apply.log", Deployment{Action: "PROVISION", Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "opentofu", "action": "apply", "status": "succeeded",
 				"message": "Apply complete! Resources: 2 added, 1 changed, 0 destroyed."},
-			"md/v1/changes/src":            map[string]any{"tool": "opentofu", "add": 2.0, "change": 1.0, "destroy": 0.0},
+			"md/v1/changes/src": map[string]any{"tool": "opentofu", "add": 2.0, "change": 1.0, "destroy": 0.0, "replace": 0.0,
+				"resources": []any{
+					map[string]any{"address": "aws_s3_bucket.logs", "action": "create"},
+					map[string]any{"address": "aws_s3_bucket_versioning.logs", "action": "create"},
+					map[string]any{"address": "aws_s3_bucket.main", "action": "update"},
+				}},
 			"md/v1/compliance/src/checkov": map[string]any{"tool": "checkov", "tool_version": "3.2.469", "passed": 36.0, "failed": 2.0, "skipped": 4.0},
 		}},
 		{"opentofu-plan-no-changes.log", Deployment{Action: "PLAN", Attributes: prod}, map[string]any{
@@ -85,7 +90,18 @@ func TestExampleRulesReadProvisionerLogs(t *testing.T) {
 			"md/v1/step/src": map[string]any{"tool": "terraform", "action": "apply", "status": "failed",
 				"message": "modifying RDS DB Instance (api-prod-database): InvalidParameterCombination: RDS does not support " +
 					"creating a DB instance with the following combination: DBInstanceClass=db.r6g.large, Engine=postgres, EngineVersion=12.19"},
-			"md/v1/changes/src": map[string]any{"tool": "terraform", "add": 0.0, "change": 1.0, "destroy": 0.0},
+			"md/v1/changes/src": map[string]any{"tool": "terraform", "add": 0.0, "change": 1.0, "destroy": 0.0, "replace": 0.0,
+				"resources": []any{map[string]any{"address": "aws_db_instance.main", "action": "update"}}},
+		}},
+		{"opentofu-plan-replace.log", Deployment{Action: "PLAN", Attributes: prod}, map[string]any{
+			"md/v1/step/src": map[string]any{"tool": "opentofu", "action": "plan", "status": "succeeded",
+				"message": "Plan: 1 to add, 1 to change, 2 to destroy."},
+			"md/v1/changes/src": map[string]any{"tool": "opentofu", "add": 1.0, "change": 1.0, "destroy": 2.0, "replace": 1.0,
+				"resources": []any{
+					map[string]any{"address": "aws_cloudwatch_metric_alarm.cpu", "action": "delete"},
+					map[string]any{"address": "aws_db_instance.main", "action": "replace"},
+					map[string]any{"address": "aws_db_parameter_group.main", "action": "update"},
+				}},
 		}},
 		{"helm-upgrade.log", Deployment{Action: "PROVISION", Attributes: prod}, map[string]any{
 			"md/v1/step/src": map[string]any{"tool": "helm", "action": "apply", "status": "succeeded",
@@ -124,7 +140,7 @@ func TestNumbersStayNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Key == "md/v1/changes/src" && e.Value != `{"add":2,"change":1,"destroy":0,"tool":"opentofu"}` {
+		if e.Key == "md/v1/changes/src" && !strings.HasPrefix(e.Value, `{"add":2,"change":1,"destroy":0,"replace":0,`) {
 			t.Fatalf("value = %s", e.Value)
 		}
 	}
@@ -145,6 +161,7 @@ func TestModes(t *testing.T) {
 		"first": `{"n":2,"version":"1.10"}`,
 		"last":  `{"n":5,"version":"1.12"}`,
 		"sum":   `{"n":10,"version":"1.12"}`,
+		"all":   `{"n":[2,3,5],"version":["1.10","1.11","1.12"]}`,
 	} {
 		cfg := mustParse(t, "rules:\n  - name: r\n    patterns: ['count (?P<n>\\d+) v(?P<version>[0-9.]+)']\n    key: k\n    mode: "+mode+"\n")
 		entries, _, err := cfg.Parse(t.Context(), strings.NewReader(logs), Deployment{Action: "PROVISION"})
@@ -252,7 +269,7 @@ func TestInvalidConfigNamesTheFieldNotTheValue(t *testing.T) {
 		{"rules:\n  - name: r\n    patterns: [x]\n    key: k\n    value: '{secretvalue'", "rules[0].value does not compile as jq"},
 		{"rules:\n  - name: r\n    patterns: [x]\n    key: k\n    actions: [DECOMMISSION]", "rules[0].actions: DECOMMISSION is not in the top-level actions"},
 		{"actions: [DEPLOY]\nrules:\n  - name: r\n    patterns: [x]\n    key: k", "actions: use PROVISION, PLAN, or DECOMMISSION"},
-		{"rules:\n  - name: r\n    patterns: [x]\n    key: k\n    mode: max", "rules[0].mode must be last, first, or sum"},
+		{"rules:\n  - name: r\n    patterns: [x]\n    key: k\n    mode: max", "rules[0].mode must be last, first, sum, or all"},
 		{"rules:\n  - name: r\n    patterns: [x]\n    key: k\n  - name: r\n    patterns: [x]\n    key: k", "rules[1].name is used by an earlier rule"},
 	} {
 		_, err := ParseConfig([]byte(tc.yaml))
@@ -288,8 +305,15 @@ func TestReadmeConfigsAreValid(t *testing.T) {
 			continue
 		}
 		n++
-		if _, err := ParseConfig([]byte(m[1])); err != nil {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte(m[1]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var cfg Config
+		if err := automation.LoadConfigFile(path, "log-results", &cfg); err != nil {
 			t.Errorf("README block %d: %v\n%s", n, err, m[1])
+		} else if len(cfg.Rules) == 0 {
+			t.Errorf("README block %d: no rules under log-results\n%s", n, m[1])
 		}
 	}
 	if n < 3 {
@@ -414,7 +438,8 @@ func TestHandleWritesTheSameEntriesForTheSameDeployment(t *testing.T) {
 	w := first[1]
 	if !reflect.DeepEqual(w["scope"], map[string]any{"deployment": "dep-1"}) || w["key"] != "md/v1/changes/src" ||
 		!reflect.DeepEqual(w["input"], map[string]any{"format": "JSON", "immutable": true, "label": "OpenTofu changes",
-			"value": `{"add":2,"change":1,"destroy":0,"tool":"opentofu"}`}) {
+			"value": `{"add":2,"change":1,"destroy":0,"replace":0,"resources":[{"action":"create","address":"aws_s3_bucket.logs"},` +
+				`{"action":"create","address":"aws_s3_bucket_versioning.logs"},{"action":"update","address":"aws_s3_bucket.main"}],"tool":"opentofu"}`}) {
 		t.Fatalf("write = %v", w)
 	}
 

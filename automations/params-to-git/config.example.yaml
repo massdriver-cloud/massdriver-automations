@@ -74,6 +74,7 @@ params-to-git:
       repo: acme/ecomm
       root: deploy/massdriver
 
+    # team is a custom attribute you create in your organization; Massdriver doesn't define it.
     - name: data-team
       match:
         team: data

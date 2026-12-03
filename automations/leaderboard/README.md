@@ -89,21 +89,22 @@ The config is the `leaderboard` section of the [config file](../../README.md#con
 stops the automation at start.
 
 ```yaml
-interval: 15m
-routes:
-  - environments: [billing-prod, billing-staging]
-    title: Most merged this month
-    pull_requests:
-      repos: [tendwell-health/billing, tendwell-health/infra]
-      base: main
-      window: 720h
-  - environments: [sandbox-dev]
-    title: Demo leaderboard
-    static:
-      - name: Jo Park
-        handles: [github:jopark, slack:@jo]
-      - name: Lee Chen
-        email: lee@tendwell.example
+leaderboard:
+  interval: 15m
+  routes:
+    - environments: [billing-prod, billing-staging]
+      title: Most merged this month
+      pull_requests:
+        repos: [tendwell-health/billing, tendwell-health/infra]
+        base: main
+        window: 720h
+    - environments: [sandbox-dev]
+      title: Demo leaderboard
+      static:
+        - name: Jo Park
+          handles: [github:jopark, slack:@jo]
+        - name: Lee Chen
+          email: lee@tendwell.example
 ```
 
 | Key | Default | |
@@ -155,7 +156,7 @@ docker run -p 8080:8080 \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_LEADERBOARD=whsec_... \
   -e GITHUB_TOKEN=github_pat_... \
-  ghcr.io/massdriver-cloud/massdriver-automations:0.3 run leaderboard
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4 run leaderboard
 ```
 
 ## Limits

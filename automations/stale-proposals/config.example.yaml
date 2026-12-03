@@ -43,6 +43,7 @@ stale-proposals:
     - match:
         md-environment: prod
       mentions: ["<!subteam^S0123456789>"]
+    # team is a custom attribute you create in your organization; Massdriver doesn't define it.
     - match:
         team: payments
       mentions: ["<@U0123456789>"]

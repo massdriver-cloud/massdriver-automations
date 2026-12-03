@@ -10,6 +10,8 @@ templating: mustache
 - **Ref from attribute:** {{#params.config.github.ref_attribute}}`{{params.config.github.ref_attribute}}`{{/params.config.github.ref_attribute}}{{^params.config.github.ref_attribute}}`github_ref`{{/params.config.github.ref_attribute}}, else the default branch
 - **GitHub environment:** {{#params.config.github.environment_name}}`{{params.config.github.environment_name}}`{{/params.config.github.environment_name}}{{^params.config.github.environment_name}}`environment`{{/params.config.github.environment_name}}
 
+> **Note:** {{#params.config.github.repo_attribute}}`{{params.config.github.repo_attribute}}`{{/params.config.github.repo_attribute}}{{^params.config.github.repo_attribute}}`github_repo`{{/params.config.github.repo_attribute}} and {{#params.config.github.ref_attribute}}`{{params.config.github.ref_attribute}}`{{/params.config.github.ref_attribute}}{{^params.config.github.ref_attribute}}`github_ref`{{/params.config.github.ref_attribute}} are custom attributes you create in your organization. Massdriver doesn't define them; this automation reads them.
+
 ## Read the logs
 
 The service name is cut short to fit AWS limits, so look it up:

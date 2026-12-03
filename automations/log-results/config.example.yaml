@@ -69,6 +69,7 @@ log-results:
          message: ((.error // .message) | if . then tostring | .[:280] else . end)}
         | with_entries(select(.value != null))
 
+    # rollback-on-failure reads plans with this rule, so a change here changes its destructive-change guard.
     - name: opentofu-changes
       actions: [PROVISION, PLAN]
       detect: (OpenTofu|Terraform) has been successfully initialized
@@ -76,11 +77,24 @@ log-results:
         - (?P<tool>OpenTofu|Terraform) has been successfully initialized
         - 'Plan: (?:(?P<imports>\d+) to import, )?(?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
         - (?P<no_changes>No changes\.)
-      mode: sum
+        - '^\s*# (?P<address>\S.*?)(?: is tainted, so)? (?P<verb>will be created|will be updated in-place|will be destroyed|must be replaced|will be replaced, as requested)$'
+      # all: each capture is the list of every match, so the counts of several steps add up and each resource line
+      # is kept.
+      mode: all
       key: changes/src
       label: OpenTofu changes
+      # The changes widget shows at most 50 resources. Deletes and replacements sort first, so they are the ones kept.
       value: >-
-        {tool: (.tool | ascii_downcase), add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}
+        {"will be created": "create", "will be updated in-place": "update", "will be destroyed": "delete",
+         "must be replaced": "replace", "will be replaced, as requested": "replace"} as $actions
+        | def total: (. // []) | add // 0;
+        ([range(.address | length) as $i | {address: .address[$i], action: $actions[.verb[$i]]}]
+         | unique | sort_by(.action | IN("delete", "replace") | not)) as $resources
+        | {tool: (.tool[0] | ascii_downcase), add: (.add | total), change: (.change | total),
+           destroy: (.destroy | total)}
+          + (if $resources == [] then {} else
+               {replace: ($resources | map(select(.action == "replace")) | length), resources: $resources[:50]}
+             end)
 
     # ---------------------------------------------------------------- Checkov
     # The OpenTofu, Terraform, Helm, and Bicep provisioners all run Checkov, and print the same summary.

@@ -1,0 +1,17 @@
+query RollbackPlan($org: ID!, $proposal: UUID!, $instance: ID!) {
+  proposal: deployment(organizationId: $org, id: $proposal) {
+    id status version message deployedBy createdAt
+  }
+  failed: deployments(
+    organizationId: $org
+    filter: { instanceId: { eq: $instance }, status: { eq: FAILED }, action: { eq: PROVISION } }
+    sort: { field: CREATED_AT, order: DESC }
+    cursor: { limit: 5 }
+  ) {
+    items { id createdAt }
+  }
+  instance(organizationId: $org, id: $instance) {
+    resolvedVersion
+    changedDependencies
+  }
+}

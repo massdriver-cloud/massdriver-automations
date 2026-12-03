@@ -1,6 +1,6 @@
 # massdriver-rollback-on-failure
 
-Runs [rollback-on-failure](../../automations/rollback-on-failure) on a Kubernetes cluster. When a deployment of an opted-in instance fails, deploys its last completed deployment again.
+Runs [rollback-on-failure](../../automations/rollback-on-failure) on a Kubernetes cluster. When a deployment of an opted-in instance fails, links, proposes, or approves a rollback to its last completed deployment. The instance's custom attribute picks which.
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run rollback-on-failure`, serves it under `/rollback-on-failure/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/rollback-on-failure/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 

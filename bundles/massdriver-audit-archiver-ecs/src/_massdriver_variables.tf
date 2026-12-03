@@ -14,6 +14,7 @@ variable "config" {
       service = optional(string)
       site    = optional(string)
       tags    = optional(list(string))
+      url     = optional(string)
     }))
     disk = optional(object({
       enabled = bool
@@ -36,6 +37,10 @@ variable "config" {
       url        = optional(string)
     }))
   })
+}
+variable "desired_count" {
+  type    = number
+  default = 1
 }
 variable "ecs_cluster" {
   type = object({
