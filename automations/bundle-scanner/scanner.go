@@ -190,6 +190,10 @@ func (s *Scanner) process(j job) {
 	passed := r.err == nil && !s.fails(r.findings)
 	if r.err != nil {
 		log.Error("scan failed", "err", r.err)
+		// A failed scan says nothing about the version, so the next event for it scans again.
+		s.mu.Lock()
+		delete(s.scanned, bundle)
+		s.mu.Unlock()
 	} else {
 		log.Info("bundle scanned", "findings", len(r.findings), "passed", passed)
 	}

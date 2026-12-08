@@ -270,6 +270,21 @@ func TestScansEachVersionOnce(t *testing.T) {
 	}
 }
 
+func TestScansAgainAfterAFailedScan(t *testing.T) {
+	h := newHarness(t, map[string]string{"../../etc/cron.d/x": "* * * * * root id"}, "")
+
+	post(t, h.handler, repoPublished("evt-1", "aws-aurora", bundleArtifactType, eventTime))
+	h.drain()
+	h.md.layers = map[string]string{"src/main.tf": mainTF}
+	post(t, h.handler, repoPublished("evt-2", "aws-aurora", bundleArtifactType, eventTime))
+	h.drain()
+
+	texts := h.slack.Texts()
+	if len(texts) != 2 || !strings.HasPrefix(texts[0], "Error: ") || !strings.HasPrefix(texts[1], "Failed: IaC scan of *aws-aurora@1.2.3*") {
+		t.Fatalf("slack = %q, want an error and then a finished scan", texts)
+	}
+}
+
 func TestRefusesAFileNameOutsideTheBundle(t *testing.T) {
 	h := newHarness(t, map[string]string{"../../etc/cron.d/x": "* * * * * root id"}, "scan")
 
