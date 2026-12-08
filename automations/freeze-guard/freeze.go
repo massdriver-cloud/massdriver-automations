@@ -172,7 +172,7 @@ var (
 	errNotActive     = errors.New("window is not active")
 )
 
-// Lift ends the named window until its next start and saves the lift.
+// Lift ends the named window until its next start and saves the lift. A lift that cannot be saved is not made.
 func (g *Guard) Lift(name string) (time.Time, error) {
 	w, ok := g.window(name)
 	if !ok {
@@ -185,9 +185,18 @@ func (g *Guard) Lift(name string) (time.Time, error) {
 	until := w.NextStart(now)
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	prev, had := g.st.Lifts[name]
 	g.st.Lifts[name] = until
+	if err := saveState(g.opts.StateDir, g.st); err != nil {
+		if had {
+			g.st.Lifts[name] = prev
+		} else {
+			delete(g.st.Lifts, name)
+		}
+		return time.Time{}, err
+	}
 	g.log.Info("lift requested", "window", name, "until", until.UTC().Format(time.RFC3339))
-	return until, saveState(g.opts.StateDir, g.st)
+	return until, nil
 }
 
 func (g *Guard) window(name string) (Window, bool) {

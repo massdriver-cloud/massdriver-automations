@@ -450,6 +450,28 @@ func TestEmergencyLift(t *testing.T) {
 	}
 }
 
+func TestLiftThatCannotBeSavedIsNotMade(t *testing.T) {
+	h := setup(t)
+	h.now = inWeekend
+	g := h.guard(t)
+	reconcile(t, g)
+
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g.opts.StateDir = notADir
+	if rec := lift(t, g, "admin-token", "weekend"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("lift = %d %s", rec.Code, rec.Body)
+	}
+
+	g.opts.StateDir = h.stateDir
+	reconcile(t, g)
+	if len(h.api.deleted) != 0 || len(h.api.policyIDs("group-developers")) != 1 {
+		t.Fatalf("deleted = %v after a lift that failed", h.api.deleted)
+	}
+}
+
 func TestLiftRouteNeedsToken(t *testing.T) {
 	h := setup(t)
 	g := h.guard(t)
