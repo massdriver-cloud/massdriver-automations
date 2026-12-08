@@ -135,8 +135,9 @@ The config is the `rollback-on-failure` section of the [config file](../../READM
 | `results.prefix` | `md/v1` | The start of the [result](#results-in-the-stash) keys. |
 
 With the bot token, the guard's decision and the result of each rollback, completed or failed, are replies in the
-thread of its notice. The automation keeps each thread in memory for 7 days. A completed rollback is reported only
-in its thread. A failed rollback, or a guard decision whose thread is gone, gets a new message.
+thread of its notice. With only a webhook, they are new messages. The automation remembers each notice in memory
+for 7 days. A completed rollback is reported only when the automation remembers its notice, so not after a
+restart. A failed rollback, or a guard decision whose notice is gone, gets a new message.
 
 The service account needs these permissions on the opted-in instances:
 

@@ -832,6 +832,22 @@ func TestRollbackOutcomeRepliesInTheNoticeThread(t *testing.T) {
 	}
 }
 
+func TestRollbackOutcomeIsPostedWithOnlyAWebhook(t *testing.T) {
+	api := &fakeAPI{lastCompleted: good}
+	apiSrv := httptest.NewServer(api)
+	t.Cleanup(apiSrv.Close)
+	sl := slacktest.NewServer(t)
+	h := automation.Handler(New(&massdriver.Client{Endpoint: apiSrv.URL, OrganizationID: "acme", APIKey: "md_test"}, sl.Webhook(), testConfig()), secret)
+
+	mustPost(t, h, failedEvent("evt-1", "PROVISION", nil, map[string]any{"autorollback": "propose"}))
+	mustPost(t, h, deploymentEvent("evt-2", "deployment.completed", "PROVISION", map[string]any{"id": "rollback-dep", "message": "Rollback to deployment good-dep (v1.2.3)"}, nil))
+
+	texts := sl.Texts()
+	if len(texts) != 2 || texts[1] != "Rollback "+rollbackLink+" completed." {
+		t.Fatalf("slack = %q", texts)
+	}
+}
+
 func TestFailedRollbackRepliesInTheNoticeThread(t *testing.T) {
 	api := &fakeAPI{lastCompleted: good}
 	h, slack := setup(t, api)
