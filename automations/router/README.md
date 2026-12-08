@@ -4,6 +4,32 @@ Runs HTTP requests, commands, and Massdriver API calls when an event matches a r
 type, attributes, and an optional expression, and runs a list of steps in order. Use it for small reactions that
 need no code: page someone, post a message, call a cleanup endpoint, run a script, or plan an instance.
 
+## How it works
+
+```mermaid
+flowchart LR
+  E["Massdriver event<br>POST /router/hooks/massdriver"] --> T{"routes[].events<br>type or entity.*"}
+  T -- "match" --> M{"routes[].match<br>attribute values"}
+  M -- "match" --> W{"routes[].when<br>jq or Go template"}
+  W -- "true, async false" --> S["run now<br>within timeout, at most 8s"]
+  W -- "true, async true" --> Q["queue and respond"]
+  S --> D["do: steps in order"]
+  Q --> D
+  D --> H["http<br>request to any URL"]
+  D --> X["exec<br>command, event on stdin"]
+  D --> G["massdriver<br>one V2 GraphQL operation"]
+  S -- "a step fails" --> R["respond 500<br>Massdriver retries failed routes"]
+```
+
+| | |
+|---|---|
+| Events in | The event types in `routes[].events` |
+| Steered by | config `engine`, and for each route `events`, `match` (attributes), `when`, `async`, `timeout` |
+| Massdriver API | Only the operations in `massdriver` steps |
+| Other APIs | Only the URLs in `http` steps and what `exec` commands call |
+| Stash read | none |
+| Stash written | none, unless a `massdriver` step writes it |
+
 ## Routes
 
 ```yaml
@@ -34,8 +60,15 @@ router:
 | `routes[].timeout` | The time for all steps of the route. Default `8s`, which is also the largest value for a sync route. Default `1m` for an async route. |
 | `routes[].do` | Required. The steps. Each step has exactly one of `http`, `exec`, and `massdriver`. |
 
-The router reads the config file at start. It does not start when the file has no routes, an unknown field, a route without events or
-steps, a sync route with a timeout over `8s`, or an expression that does not compile.
+The router reads the config file at start. It does not start when:
+
+- the file has no routes, or an unknown field
+- `engine` is not `jq` or `go`
+- two routes have the same name
+- a route has no events or no steps, or an event type that is not `<entity>.<type>` or `<entity>.*`
+- a sync route has a timeout over `8s`
+- a step sets none, or more than one, of `http`, `exec`, and `massdriver`
+- an expression does not compile
 
 More than one route can match an event. Each matching route runs.
 
@@ -82,6 +115,16 @@ input, and these environment variables:
 
 The command also gets the environment of the process, without `MASSDRIVER_API_KEY` and the signing secrets of every automation in it. The other variables of the process, such as the tokens of other automations in the same process, stay visible.
 The default image has no shell and no tools. Use the [`-scripts` image](#the--scripts-image) for commands.
+
+##### The `-scripts` image
+
+`ghcr.io/massdriver-cloud/massdriver-automations:0.4-scripts` is Alpine with `curl`, `jq`, and `python3`. It runs
+as user `65532` and starts `run router`. Add your scripts in an image built from it:
+
+```dockerfile
+FROM ghcr.io/massdriver-cloud/massdriver-automations:0.4-scripts
+COPY --chmod=755 scripts/ /scripts/
+```
 
 #### `massdriver`
 
@@ -164,8 +207,8 @@ with `exec`, or write a Go automation.
 A route is sync unless it sets `async: true`.
 
 - **Sync**: the router runs the route before it responds to Massdriver. The sync routes of an event run at the same
-  time, each within its timeout of at most `8s`, because Massdriver waits 10 seconds. When a sync route fails, the
-  router responds `500` and Massdriver sends the event again. The retry runs only the routes that failed; routes that
+  time, each within its timeout of at most `8s`, because Massdriver waits 10 seconds. When a sync route fails, or
+  the `when` of any route fails with an error, the router responds `500` and Massdriver sends the event again. The retry runs only the routes that failed; routes that
   succeeded for that event id in the last hour do not run again.
 - **Async**: the router queues the route and responds. A failed async route is logged, and nothing runs it again.
   Use async for steps that take longer than `8s`.
@@ -319,8 +362,9 @@ The config is the `router` section of the [config file](../../README.md#config-f
 
 ### Logs
 
-The output of each step, the HTTP response or the command output, is logged at `debug` only. A failed step logs
-its HTTP status or exit status at `error`, with the last 512 bytes of its output. Scripts and the services they
+The router keeps the first 4 KiB of each step's output: the HTTP response, the command output, or the GraphQL
+`data`. That output is logged at `debug` only. A failed step logs its error at `error`, such as the HTTP status or
+the exit status, with the last 512 bytes of its output. Scripts and the services they
 call must not print secrets. Errors in jq and Go template expressions name the expression's field, not the
 values it read.
 
@@ -356,8 +400,6 @@ docker run -p 8080:8080 \
 
 ## Limits
 
-- The logs show the result of a failed step: the HTTP status and response, the command output, or the GraphQL
-  `data`, up to 4 KiB. With `LOG_LEVEL=debug`, they show the full output of every step.
 - The async queue holds 100 events, in memory. When it is full, the router responds `500`, and Massdriver sends the
   event again later. A restart loses the queue.
 - The router remembers the routes that ran for each event id for one hour, in memory. Run one replica.
