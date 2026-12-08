@@ -12,6 +12,35 @@ rollback, or propose and approve it.
 
 ![The rollback result on that deployment, above the OpenTofu apply result](deployment-results.png)
 
+## How it works
+
+```mermaid
+flowchart TD
+  F["deployment.failed<br>PROVISION"] --> P{"attribute autorollback"}
+  P -- "manual" --> L["Slack notice<br>link to last completed deployment"]
+  P -- "propose or auto" --> Q["InstanceDeployments query"]
+  Q -- "busy, no completed PROVISION,<br>or a newer one completed" --> X["do nothing"]
+  Q --> R["rollbackDeployment mutation"]
+  R -- "propose" --> N["Slack notice<br>rollback waits for approval"]
+  R -- "auto" --> PL["planDeployment mutation"]
+  PL -. "deployment.completed PLAN" .-> RP["RollbackPlan query<br>DeploymentLogs query"]
+  RP --> G{"plan deletes or replaces?"}
+  G -- "yes, or the plan cannot be checked" --> N
+  G -- "no, or guard.allow_replace" --> A["approveDeployment mutation"]
+  L --> W["stash on the failed deployment<br>md/v1/step/rollback<br>md/v1/changes/rollback<br>stash on the rollback deployment<br>md/v1/step/rollback"]
+  N --> W
+  A --> W
+```
+
+| | |
+|---|---|
+| Events in | `deployment.failed`, `deployment.completed`, `deployment.aborted`. It acts on a failed `PROVISION`, on the finished `PLAN` of its own rollback (`auto`), and on a finished rollback. |
+| Steered by | attribute `autorollback` (`attribute.key`), attribute named by `guard.allow_replace_attribute`, config `guard.allow_replace`, `guard.replaceable_types`, `slack.channel`, `results.prefix` |
+| Massdriver API | `deployments`, `instance`, `deployment` (queries `InstanceDeployments`, `RollbackPlan`, `DeploymentLogs`), `rollbackDeployment`, `planDeployment`, `approveDeployment`, `alphaSetStashEntry` (mutations) |
+| Other APIs | Slack `chat.postMessage` or an incoming webhook |
+| Stash read | none |
+| Stash written | `md/v1/step/rollback` and `md/v1/changes/rollback` on the failed deployment, `md/v1/step/rollback` on the rollback deployment (all immutable) |
+
 ## Policies
 
 | `autorollback` | What happens when a deployment fails |
@@ -29,8 +58,8 @@ The automation does nothing when:
 - the instance has no `COMPLETED` `PROVISION` deployment.
 - a `PROVISION` that started after the failed one has completed.
 
-When the environment has separation of duty turned on, the service account cannot approve its own proposal. With
-`auto`, the proposal stays `PROPOSED` for a person to approve, and the notice says so.
+With separation of duty on in the environment, the service account cannot approve its own proposal. With `auto`,
+the proposal stays `PROPOSED` for a person to approve, and the notice says so.
 
 ## The destructive-change guard
 
@@ -101,12 +130,13 @@ The config is the `rollback-on-failure` section of the [config file](../../READM
 | `guard.allow_replace` | `false` | `true` lets `auto` approve a rollback whose plan deletes or replaces resources, on every instance. |
 | `guard.allow_replace_attribute` | | A custom attribute key. An instance whose value for it is `true` lets `auto` approve deletes and replacements. Empty reads no attribute. |
 | `guard.replaceable_types` | `["aws_ecs_task_definition"]` | Resource types whose replacement loses nothing. `auto` approves a plan that replaces them. `[]` treats every replacement as destructive. |
-| `slack.channel` | | The channel for notices, with `SLACK_BOT_TOKEN`. Without a channel or a webhook, notices go to the logs only. |
+| `slack.channel` | | The channel for notices, with `SLACK_BOT_TOKEN`. Without a channel or a webhook, there are no notices. The logs still record each action. |
 | `massdriver.app_url` | `https://app.massdriver.cloud` | The Massdriver UI, for the links in notices. |
 | `results.prefix` | `md/v1` | The start of the [result](#results-in-the-stash) keys. |
 
 With the bot token, the guard's decision and the result of each rollback, completed or failed, are replies in the
-thread of its notice.
+thread of its notice. The automation keeps each thread in memory for 7 days. A completed rollback is reported only
+in its thread. A failed rollback, or a guard decision whose thread is gone, gets a new message.
 
 The service account needs these permissions on the opted-in instances:
 
@@ -127,7 +157,8 @@ Entries in a deployment's stash are immutable: they record what already happened
 
 The values fit the step and changes widgets of the server's widget catalog. Set `results.prefix` to a prefix
 outside `md/`, such as `results/v1`, to see each result as a metadata row with its label instead. A failed write is
-logged at `debug` and never fails the event, so Massdriver does not send it again.
+logged as a warning and never fails the event, so Massdriver does not send it again. A write to a key that already
+has a value is logged at `debug`.
 
 The service account needs `stash:write` on the instances.
 
