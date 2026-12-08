@@ -4,11 +4,37 @@ A public status site for your Massdriver environments. It needs no login.
 
 ![Tendwell Health's development status page: an active incident on the reminders queue and 30 days of status for each component](status-page.png)
 
-At startup, the service reads its config file. Then it loads each configured environment from the Massdriver
-API: its instances, their status, their alarms with the current state of each alarm, and the latest deployment
-of each instance. With [`stash`](#stash) on, it also reads the health of each instance and the banner of each
-environment from the stash. After that, events keep the site current. Each event renders the site again at
-once.
+At startup, the service loads each configured environment from the Massdriver API: its instances, their status,
+their alarms with the current state of each alarm, and the latest deployment of each instance. With
+[`stash`](#stash) on, it also reads the health of each instance and the banner of each environment from the
+stash. After that, events keep the site current, and each event renders the site again at once. Every 30 seconds
+the site also renders on its own, because time alone changes it: maintenance windows open and close, days roll
+over, and stash entries expire.
+
+## How it works
+
+```mermaid
+flowchart LR
+    boot["startup"] -- "environment (query)<br>instance alarms (query)" --> state["state of each instance"]
+    ev["alarm.*, alarm_state.created<br>deployment.started, completed, failed, aborted<br>instance.*"] --> state
+    ev -- "instance not seen yet" --> fetch["instance (query)<br>and its alarms"]
+    fetch --> state
+    stashev["stash_entry.set, stash_entry.deleted"] --> stash
+    timer["every 30s"] -- "alphaStashEntriesForScopes (query)" --> stash["md/v1/health on instances<br>md/v1/banner on environments"]
+    stash --> state
+    state --> eval{"status of each row<br>impact attribute, components, maintenance"}
+    eval --> hist["incidents and uptime<br>STATE_DIR statuspage.json"]
+    eval --> site["HTML, status.json, feed, badge<br>served and written to output_dir"]
+```
+
+| | |
+|---|---|
+| Events in | `alarm.created`, `alarm.updated`, `alarm.deleted`, `alarm_state.created`, `deployment.started`, `deployment.completed`, `deployment.failed`, `deployment.aborted`, `instance.created`, `instance.updated`, `instance.deleted`, `instance.orphaned`, `instance.moved`, `stash_entry.set`, `stash_entry.deleted` |
+| Steered by | attributes `status_title`, `status_hidden`, `status_impact` (names set by `attributes.*`), component `match` attributes; config `pages`, `stash`, `deploys_as_maintenance`, `min_duration`, `maintenance`, `announcements` |
+| Massdriver API | `environment` (query, its instances), `instance` (query, also its alarms), `alphaStashEntriesForScopes` (query) |
+| Other APIs | none |
+| Stash read | `md/v1/health` on instances (`stash.health`); `md/v1/banner` on environments (`stash.banners`) |
+| Stash written | none |
 
 The site has:
 
@@ -114,6 +140,8 @@ statuspage:
 | `pages[].description` | | Text under the header. |
 | `pages[].environments[].id` | | Required. The environment identifier, such as `api-prod`. |
 | `pages[].environments[].title` | | Required. The title that the page shows. |
+| `pages[].environments[].description` | | Text under the environment title. |
+| `pages[].environments[].deploys_as_maintenance` | `deploys_as_maintenance` | Overrides the top-level key for this environment. |
 | `pages[].environments[].components` | | Rows, each with `title`, `description`, `match`, and `impact`. |
 
 With `components`, an instance appears in the first component whose `match` attributes it has, such as
@@ -138,7 +166,8 @@ is `healthy`. A missing, expired, or unknown health changes nothing: it is not h
 counts a stash outage as it counts an alarm.
 
 Events bring each change at once. Every 30 seconds the service also reads the keys again, to catch what an event
-missed, such as an entry set before it started. An entry that expires disappears within 30 seconds, without an event.
+missed, such as an entry set before it started. An entry that expires disappears within 30 seconds, without an
+event. A banner without a message, or with a level other than `info`, `warning`, or `error`, shows nothing.
 
 ## Paths
 
@@ -184,7 +213,7 @@ Leave out the two `stash_entry` types when `stash` is off. The last line drops t
 List the environment identifiers of your config in `IN(...)`. When every environment is in one project, also
 add `--attribute md-project=<project>`.
 
-Copy the signing secret from the destination into `MASSDRIVER_SIGNING_SECRET_STATUSPAGE`.
+Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER_SIGNING_SECRET_STATUSPAGE`.
 
 ## Run
 
