@@ -52,6 +52,7 @@ log-results:
       #   last (default): the last match.
       #   first: the first match.
       #   sum: whole numbers add up across matches, such as the plans of several steps. Text keeps the last match.
+      #   all: a list of every match, in log order, such as each resource line of a plan.
       mode: last
       # Required. The key under the prefix: md/v1/step/src. The logs do not say which step wrote a line, so a
       # bundle with more steps needs a rule for each, matched by md-repo, or a sum over all of them.
