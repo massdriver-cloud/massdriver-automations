@@ -430,6 +430,33 @@ func TestDevelopmentVersionsAndOtherBundlesAreIgnored(t *testing.T) {
 	}
 }
 
+func TestRunWithoutVersionTakesTheNewestVersionTheTrainTakes(t *testing.T) {
+	run := func(t *testing.T, cfgYAML string) string {
+		t.Helper()
+		e := setup(t, cfgYAML, t.TempDir())
+		e.api.tags = []string{"1.4.0-dev.20261127T000000Z", "1.3.0"}
+		req := httptest.NewRequest(http.MethodPost, "/run?train=db", nil)
+		req.Header.Set("Authorization", "Bearer train-token")
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("run: %d", rec.Code)
+		}
+		r := e.t.st.Runs["db/api-db"]
+		if r == nil {
+			t.Fatal("no run")
+		}
+		return r.Version
+	}
+	if v := run(t, trainYAML); v != "1.3.0" {
+		t.Errorf("without include_development: version = %s, want 1.3.0", v)
+	}
+	withDev := strings.Replace(trainYAML, "bundles: [api-db]", "bundles: [api-db]\n    include_development: true", 1)
+	if v := run(t, withDev); v != "1.4.0-dev.20261127T000000Z" {
+		t.Errorf("with include_development: version = %s", v)
+	}
+}
+
 func TestPayloadErrorHalts(t *testing.T) {
 	e := setup(t, trainYAML, t.TempDir())
 	e.api.reject = "size is not allowed"

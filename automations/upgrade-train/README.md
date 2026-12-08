@@ -85,7 +85,7 @@ stops the automation at start.
 |---|---|---|
 | `trains[].name` | | Required. Unique. |
 | `trains[].bundles` | | Required. The bundles (OCI repo names) whose versions ride the train. |
-| `trains[].include_development` | `false` | Also run development versions, such as `1.3.1-dev.20261124T055403Z`. |
+| `trains[].include_development` | `false` | Also run development versions, such as `1.3.1-dev.20261124T055403Z`, on publish and on `/run` without `version`. |
 | `trains[].stages[].name` | | Required. Unique in the train. |
 | `trains[].stages[].match` | | Required. Effective attributes of the stage's instances. A list matches any of its values. |
 | `trains[].stages[].mode` | `propose` | `deploy` or `propose`. |
@@ -100,7 +100,7 @@ stops the automation at start.
 With `UPGRADE_TRAIN_TOKEN` set:
 
 ```bash
-# Start the latest version of the train's bundle, or resume a stopped run of it.
+# Start a version of the train's bundle, or resume a stopped run of it. Leave out version for the newest one.
 curl -X POST -H "Authorization: Bearer $UPGRADE_TRAIN_TOKEN" \
   "https://automations.example.com/upgrade-train/run?train=databases&bundle=aws-rds-mysql&version=1.3.0"
 
@@ -110,8 +110,9 @@ curl -X POST -H "Authorization: Bearer $UPGRADE_TRAIN_TOKEN" \
 ```
 
 `train` must name a configured train. `bundle` is required when the train has more than one bundle. Without
-`version`, the run uses the newest version of the bundle, development versions included. A run of the same
-version that is under way is left alone. `/run` answers `202` and works in the background; `/halt` answers with
+`version`, the run uses the newest version of the bundle, and skips development versions unless the train has
+`include_development`. `version` can name any version, a development one too. A run of the same version that is
+under way is left alone. `/run` answers `202` and works in the background; `/halt` answers with
 the number of runs it stopped.
 
 The service account needs these permissions on the instances of every stage:

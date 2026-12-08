@@ -1,6 +1,6 @@
 query BundleVersions($org: ID!, $repo: ID!) {
   ociRepo(organizationId: $org, id: $repo) {
-    tags(sort: { field: CREATED_AT, order: DESC }, cursor: { limit: 10 }) {
+    tags(sort: { field: CREATED_AT, order: DESC }, cursor: { limit: 50 }) {
       items {
         tag
         createdAt

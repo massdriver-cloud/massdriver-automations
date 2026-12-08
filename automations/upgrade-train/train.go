@@ -204,7 +204,7 @@ func (t *Trains) published(ctx context.Context, repo string, at time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	log := automation.Logger(ctx).With("bundle", repo)
-	v, err := t.publishedVersion(ctx, repo, at)
+	v, err := t.publishedVersion(ctx, repo, at, true)
 	if err != nil {
 		log.Error("version lookup failed", "err", err)
 		return
@@ -573,8 +573,8 @@ func (t *Trains) instance(ctx context.Context, id string) (instance, error) {
 }
 
 // The repo.published event carries the repo, not the version. The published version is the newest one that
-// existed when the event occurred.
-func (t *Trains) publishedVersion(ctx context.Context, repo string, at time.Time) (string, error) {
+// existed when the event occurred. Without development versions, the newest release version is the one.
+func (t *Trains) publishedVersion(ctx context.Context, repo string, at time.Time, development bool) (string, error) {
 	var out struct {
 		OciRepo *struct {
 			Tags struct {
@@ -592,9 +592,15 @@ func (t *Trains) publishedVersion(ctx context.Context, repo string, at time.Time
 		return "", fmt.Errorf("repo %s not found", repo)
 	}
 	for _, v := range out.OciRepo.Tags.Items {
+		if !development && isDevelopment(v.Tag) {
+			continue
+		}
 		if at.IsZero() || !v.CreatedAt.After(at) {
 			return v.Tag, nil
 		}
+	}
+	if at.IsZero() {
+		return "", fmt.Errorf("repo %s has no version the train takes", repo)
 	}
 	return "", fmt.Errorf("repo %s has no version published before %s", repo, at.Format(time.RFC3339))
 }
@@ -650,7 +656,7 @@ func (t *Trains) Routes(mux *http.ServeMux) {
 			version := v
 			if version == "" {
 				var err error
-				if version, err = t.publishedVersion(ctx, repo, time.Time{}); err != nil {
+				if version, err = t.publishedVersion(ctx, repo, time.Time{}, tr.IncludeDevelopment); err != nil {
 					automation.Logger(ctx).Error("version lookup failed", "bundle", repo, "err", err)
 					return
 				}
