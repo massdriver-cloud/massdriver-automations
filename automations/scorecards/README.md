@@ -13,6 +13,33 @@ level is the highest one the score reaches. Each environment and project gets a 
 Every event and every interval reads the current state from the API and computes everything again. A late,
 repeated, or lost event cannot leave an old value behind: the next event or interval writes the right one.
 
+## How it works
+
+```mermaid
+flowchart LR
+    ev["deployment.completed, failed, aborted, rejected<br>alarm.*, alarm_state.created, instance.*"] -- "md-instance" --> inst
+    sev["stash_entry.set, stash_entry.deleted<br>keys that a check reads"] --> inst
+    repo["repo.published"] -- "instances (query) of the bundle" --> inst
+    tick["every interval"] -- "instances (query)" --> inst
+    tick --> own
+    gm["group_membership.*"] --> own
+    inst["instance (query)<br>scorecards whose match fits"] -- "deployments, auditLogs,<br>instanceAlarms, ociRepo tags" --> facts["md/v1/delivery, reliability,<br>freshness, pending on the instance"]
+    facts --> checks["checks: jq pass on<br>alphaStashEntriesForScopes and the instance"]
+    checks --> score["md/v1/scorecard/name<br>on the instance"]
+    score --> roll["md/v1/scorecard/name roll-up<br>on environment and project"]
+    score --> parity["compareEnvironments (query)<br>md/v1/parity on the environment"]
+    own["groups, group members,<br>environment groupAllowedActions"] --> ownw["md/v1/ownership<br>on environment and project"]
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected`, `alarm_state.created`, `alarm.created`, `alarm.updated`, `alarm.deleted`, `instance.created`, `instance.updated`, `instance.deleted`, `instance.moved`, `instance.orphaned`, `instance.copied`, `repo.published`, `group_membership.added`, `group_membership.removed`, `stash_entry.set`, `stash_entry.deleted`; also a pass every `interval` |
+| Steered by | effective attributes in `scorecards[].match`; config `scorecards[].checks`, `levels`, `interval`, `delivery.window`, `reliability.window`, `ownership`, `parity`, `results.prefix` |
+| Massdriver API | queries `instance`, `instances`, `deployments`, `instanceAlarms`, `auditLogs`, `ociRepo` (its `tags`), `alphaStashEntriesForScopes`, `compareEnvironments`, `groups`, `group` (its `members`), `environment` (its `groupAllowedActions`); mutations `alphaSetStashEntry`, `alphaDeleteStashEntry` |
+| Other APIs | none |
+| Stash read | the keys that checks name, on the instance, its latest provision, its environment, or its project; `md/v1/scorecard/<name>` of each instance for roll-ups; its own keys before the first write and before a delete |
+| Stash written | on instances: `md/v1/scorecard/<name>`, `md/v1/delivery`, `md/v1/reliability`, `md/v1/freshness`, `md/v1/pending`; on environments: `md/v1/scorecard/<name>` roll-up, `md/v1/parity`, `md/v1/ownership`; on projects: `md/v1/scorecard/<name>` roll-up, `md/v1/ownership`. No TTL, not immutable |
+
 ## The entries
 
 | Key | On | |
@@ -184,20 +211,21 @@ stops the automation at start.
 | Key | Default | |
 |---|---|---|
 | `interval` | `1h` | How often every scored instance is computed again. Catches what time changes, such as a deployment that leaves the window or an entry that passes `max_age`. A Go duration, at least `1m`. |
-| `delivery.window` | `30d` | The days of deployments that `md/v1/delivery` counts. |
-| `reliability.window` | `30d` | The days of alarm changes that `md/v1/reliability` counts. |
+| `delivery.window` | `30d` | The days of deployments that `md/v1/delivery` counts. Whole days, such as `14d`. |
+| `reliability.window` | `30d` | The days of alarm changes that `md/v1/reliability` counts. Whole days. |
 | `ownership.environment_action` | `environment:deploy` | The action that makes a group an owner of an environment. |
 | `ownership.project_action` | `project:update` | The action that makes a group an owner of a project. |
 | `parity[].environment` | | An environment to compare, such as `api-prod`. |
 | `parity[].reference` | | The environment it is compared with, such as `api-staging`. |
-| `scorecards[].name` | | Required. 1 to 63 lowercase letters, digits, `_`, and `-`. The key is `md/v1/scorecard/<name>`. |
+| `scorecards[].name` | | Required. Unique. 1 to 63 lowercase letters, digits, `_`, and `-`, starting with a letter or digit. The key is `md/v1/scorecard/<name>`. |
 | `scorecards[].match` | | Effective attributes an instance must have, such as `md-environment: [prod, staging]`. A list matches any of its values. Empty matches every instance. |
+| `scorecards[].checks` | | Required. 1 to 50 checks. |
 | `scorecards[].checks[].id` | | Required. 1 to 64 characters, unique in the scorecard. |
-| `scorecards[].checks[].stash` | | A key, or `{key, scope}`. See [Checks](#checks). |
+| `scorecards[].checks[].stash` | | A key, or `{key, scope}`. `scope` is `instance` (the default), `deployment`, `environment`, or `project`. See [Checks](#checks). |
 | `scorecards[].checks[].query` | | `instance`. A check sets `stash` or `query`. |
 | `scorecards[].checks[].pass` | | Required. A jq expression. |
-| `scorecards[].checks[].max_age` | | A stash entry older than this is unknown, such as `2d` or `12h`. |
-| `scorecards[].levels` | `gold: 100`, `silver: 80`, `bronze: 50` | Up to 9 level names and the score each needs, from 0 to 100. A score below every level is `none`. |
+| `scorecards[].checks[].max_age` | | A stash entry older than this is unknown, such as `2d` or `12h`. Stash checks only. |
+| `scorecards[].levels` | `gold: 100`, `silver: 80`, `bronze: 50` | Up to 9 level names, each 1 to 32 characters and not `none`, and the score each needs, from 0 to 100. A score below every level is `none`. |
 | `results.prefix` | `md/v1` | Replaces `md/v1` in the keys that scorecards writes. The server rejects an `md/` key until its widget catalog has it; a prefix outside `md/`, such as `results/v1`, shows each value as a labeled metadata row until then. |
 
 The [telehealth example](../../examples/telehealth/scorecards.yaml) scores Tendwell Health's prod instances for
