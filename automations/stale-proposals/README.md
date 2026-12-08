@@ -1,13 +1,37 @@
 # stale-proposals
 
 On a schedule, reads every proposed deployment in the organization and posts one digest to Slack of those that have
-waited longer than `remind_after` for approval. Each line links to the proposal in the instance's history, and
-says how long it has waited, who proposed it, and the first line of its message. Rules add Slack mentions to the
-proposals they match, so the people who can approve them see them.
+waited longer than `remind_after` for approval. Each line links to the proposal in the instance's history. It says
+how long the proposal has waited, who proposed it, and the first line of its message. Mention rules add Slack
+mentions to the proposals they match, so the people who can approve them see them.
 
 With `reject_after`, the automation also rejects the proposals that have waited that long, and lists them under
-their own heading. A proposal that cannot be rejected, such as one approved since the run started, is listed with
-the reason. With `dry_run`, it lists what it would reject and rejects nothing.
+their own heading. When a reject fails, such as for a proposal that someone approved after the run started, the
+line gives the reason. With `dry_run`, it lists what it would reject and rejects nothing.
+
+## How it works
+
+```mermaid
+flowchart LR
+    cron["schedule (cron)"] --> run["run"]
+    post["POST /stale-proposals/run"] --> run
+    run -- "deployments (query)<br>status PROPOSED" --> filter{"match and exclude<br>on effective attributes"}
+    filter --> age{"age of proposal"}
+    age -- "at least reject_after" --> reject["rejectDeployment (mutation)<br>skipped with dry_run"]
+    age -- "at least remind_after" --> digest["digest by group_by<br>with mentions"]
+    reject --> digest
+    digest -- "chat.postMessage or webhook" --> slack["Slack"]
+    digest -- "no channel" --> logs["logs"]
+```
+
+| | |
+|---|---|
+| Events in | none. The destination sends nothing; runs come from `schedule` or `POST /stale-proposals/run` |
+| Steered by | effective attributes `md-project`, `md-environment`, `md-component`, `md-instance` (grouping and links); config `schedule`, `timezone`, `remind_after`, `reject_after`, `dry_run`, `group_by`, `match`, `exclude`, `mentions`, `slack.channel` |
+| Massdriver API | `deployments` (query), `rejectDeployment` (mutation) |
+| Other APIs | Slack `chat.postMessage`, or an incoming webhook |
+| Stash read | none |
+| Stash written | none |
 
 ```text
 2 proposed deployments have waited more than 1d for approval.
@@ -42,20 +66,22 @@ stops the automation at start.
 
 | Key | Default | |
 |---|---|---|
-| `schedule` | | Standard cron, or `@daily`. Empty runs only from `POST /stale-proposals/run`. |
+| `schedule` | | Standard cron, `@daily`, or `@every 4h`. Empty runs only from `POST /stale-proposals/run`. |
 | `timezone` | `UTC` | An IANA zone for the schedule. |
 | `remind_after` | `24h` | How long a proposal waits before it is in the digest. A Go duration, such as `36h`, or days, such as `2d`. |
-| `reject_after` | | Reject proposals that have waited this long. Not shorter than `remind_after`. Empty rejects none. |
+| `reject_after` | | Reject proposals that have waited this long. Same format as `remind_after`, and not shorter. Empty rejects none. |
 | `dry_run` | `false` | List what `reject_after` would reject, and reject nothing. |
 | `group_by` | `environment` | `environment`: a heading for each project and environment. `project`: a heading for each project. |
 | `match` | | Effective attributes that a proposal's instance must have. A list matches any of its values. Empty matches every proposal. |
 | `exclude` | | Skip the proposals whose instance has every one of these attributes. |
-| `mentions[].match` | | Effective attributes of the proposals that get the mentions. Empty matches every proposal. |
+| `mentions[].match` | | Effective attributes of the proposals that get the mentions. Empty matches every proposal. A proposal gets the mentions of every rule it matches. |
 | `mentions[].mentions` | | Slack mentions, such as `<@U123>`, `<!subteam^S123>`, or `<!here>`. |
-| `slack.channel` | | The channel for the digest, with `SLACK_BOT_TOKEN`. Without a channel or a webhook, the digest goes to the logs only, without its mentions. |
+| `slack.channel` | | The channel for the digest, with `SLACK_BOT_TOKEN`. Ignored with only `SLACK_WEBHOOK_URL`. With a bot token and no channel, or with no Slack at all, the digest goes to the logs only, without its mentions. |
 | `massdriver.app_url` | `https://app.massdriver.cloud` | The Massdriver UI, for the links in the digest. |
 
 ### Run now
+
+The route exists only when `STALE_PROPOSALS_RUN_TOKEN` is set. It answers `202` and runs in the background.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $STALE_PROPOSALS_RUN_TOKEN" https://automations.example.com/stale-proposals/run
