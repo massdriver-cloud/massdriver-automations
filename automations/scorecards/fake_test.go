@@ -148,10 +148,6 @@ func (f *fakeMassdriver) Instances(_ context.Context, filter InstanceFilter) ([]
 	return out, nil
 }
 
-func (f *fakeMassdriver) ProjectEnvironments(context.Context, string) ([]string, error) {
-	return nil, nil
-}
-
 func (f *fakeMassdriver) CompareEnvironments(_ context.Context, source, target string) ([]InstanceComparison, error) {
 	c, ok := f.compare[source+"/"+target]
 	if !ok {
