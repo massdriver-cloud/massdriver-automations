@@ -11,6 +11,29 @@ start one. freeze-guard does not stop or abort deployments.
 
 ## How it works
 
+```mermaid
+flowchart TD
+  T["start, every minute,<br>group.created, group.updated, group.deleted"] --> G["groups query<br>with their DENY policies"]
+  LI["POST /freeze-guard/lift"] -- "lift until next start" --> W
+  G --> W{"For each window:<br>active and not lifted?"}
+  W -- "yes" --> F{"CUSTOM group,<br>not in exempt_groups?"}
+  F -- "yes, no policy yet" --> C["createGroupPolicy<br>DENY, actions, match as conditions"]
+  F -- "no" --> D["deletePolicy<br>only policies freeze-guard made"]
+  W -- "no" --> D
+  C --> ST["STATE_DIR/freeze-guard.json"]
+  D --> ST
+  W -- "window started, ended, or lifted" --> SL["Slack chat.postMessage"]
+```
+
+| | |
+|---|---|
+| Events in | `group.created`, `group.updated`, `group.deleted`. Each one only starts a reconcile early. The reconcile also runs at start and every minute. |
+| Steered by | config `windows` (`weekly`, `from`, `to`, `timezone`, `match`, `actions`, `exempt_groups`), top-level `timezone`, `actions`, `exempt_groups`; group `role` and name; `POST /freeze-guard/lift` |
+| Massdriver API | `groups`, `group` (queries); `createGroupPolicy`, `deletePolicy` (mutations) |
+| Other APIs | Slack `chat.postMessage`, or an incoming webhook |
+| Stash read | none |
+| Stash written | none |
+
 freeze-guard reconciles at start, every minute, and after each `group.created`, `group.updated`, and
 `group.deleted` event:
 
@@ -127,7 +150,7 @@ freeze-guard:
 | `slack.channel` | The channel for this window's announcements. The default is the top-level `slack.channel`. |
 | `timezone` | An IANA time zone, such as `America/New_York`. |
 | `weekly` | A list of ranges, each `from` and `to` as `<day> HH:MM`. A range whose `to` is earlier in the week than its `from` continues into the next week. |
-| `from`, `to` | A fixed range: `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` in the window's time zone, or RFC 3339. `to` is not included. |
+| `from`, `to` | A fixed range: `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` in the window's time zone, or RFC 3339. `to` is not included. |
 
 A window has `weekly` or `from` and `to`, not both.
 
@@ -153,6 +176,7 @@ curl -X POST -H "Authorization: Bearer $FREEZE_ADMIN_TOKEN" \
 | `401` | Wrong token. |
 | `404` | Unknown window. |
 | `409` | The window is not active. |
+| `500` | Saving the state file failed. |
 
 Anyone with the token can lift a freeze. Keep it with the people who can approve an emergency change.
 
