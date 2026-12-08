@@ -18,6 +18,35 @@ CloudWatch or Prometheus.
 
 In simulate mode, it writes changing values from a scenario, with no cloud access, for demos and tests.
 
+## How it works
+
+```mermaid
+flowchart LR
+    tick["every interval"] --> mode{"mode"}
+    mode -- "simulate" --> sim["scenario step<br>simulate.roles"]
+    mode -- "sync" --> list["resources (query)<br>by resource_type, every 5m"]
+    list --> jq["jq cloud_id and stash<br>for each resource"]
+    jq --> src{"metric source"}
+    src -- "cloudwatch" --> cw["CloudWatch<br>GetMetricData or DescribeAlarms"]
+    src -- "prometheus" --> prom["Prometheus<br>POST /api/v1/query"]
+    src -- "value" --> fixed["fixed value"]
+    cw --> build["scale, default, text<br>one value per key and stash"]
+    prom --> build
+    fixed --> build
+    build --> check["alphaWidgetCatalog (query)<br>schema check of md/ keys"]
+    sim --> check
+    check -- "changed or due again" --> write["alphaSetStashEntry (mutation)<br>TTL 3 intervals"]
+```
+
+| | |
+|---|---|
+| Events in | none. The destination sends nothing; cycles run on `interval` |
+| Steered by | config `mode`, `interval`, `metrics[]` (`resource_type`, `cloud_id`, `stash`, `key`, `field`, `text`), `cloudwatch`, `prometheus`, `simulate`; resource payloads through jq |
+| Massdriver API | `resources` (query), `alphaWidgetCatalog` (query), `alphaSetStashEntry` (mutation) |
+| Other APIs | AWS CloudWatch `GetMetricData`, `DescribeAlarms`; Prometheus `POST /api/v1/query` |
+| Stash read | none |
+| Stash written | each `metrics[].key` on the instance that produced the resource, or the project, environment, instance, or deployment from `stash`, with a TTL of three intervals. Simulate mode: `md/v1/health`, `md/v1/usage`, `md/v1/traffic` on instances and `md/v1/banner` on environments |
+
 ## Example
 
 Every instance that produces an `aws-rds-postgres` or `aws-alb` resource gets these widgets, in every environment.
@@ -100,9 +129,9 @@ For each metric, and each resource of its type:
   queries failed. A query with no data uses the metric's `default`, or is skipped.
 - Values have at most two decimal places, so small changes do not cause a write.
 
-The automation keeps what it wrote in memory, and the bundles run one replica. A second replica is safe with sync
-mode: each one writes the whole value of an entry, so the last write wins, and both write the same value. In
-simulate mode, two replicas write different random values to the same entries.
+The automation keeps what it wrote in memory. In sync mode a second replica is safe: each one writes the whole
+value of an entry, so the last write wins, and both write the same value. In simulate mode, two replicas write
+different random values to the same entries.
 
 ## Configuration
 
