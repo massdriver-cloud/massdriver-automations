@@ -8,12 +8,38 @@ The `repo.published` event names the bundle but not the version. The automation 
 bundle that was published at or before the time of the event.
 
 A version fails when a finding has the severity in `fail_severity` or higher. Checkov reports no severity
-without a Prisma Cloud API key, so its findings count as `unrated` and do not fail a version. The Slack message
-has the count for each severity and lists the first 10 findings that cause a failure.
+without a Prisma Cloud API key, so its findings count as `unrated` (`UNKNOWN`). They fail a version only when
+`fail_severity` is `UNKNOWN`. The Slack message has the count for each severity and lists the first 10 findings
+that cause a failure.
 
 Scans run one at a time, after the automation responds to Massdriver. Each bundle version is scanned once.
 
-### Scan attribute
+## How it works
+
+```mermaid
+flowchart TD
+  EV["repo.published"] --> TYPE{"artifact_type is a bundle?"}
+  TYPE -- "no" --> SKIP["Skip"]
+  TYPE -- "yes" --> Q["Queue, 100 jobs"]
+  Q --> RV["ociRepo query RecentVersions<br>newest tag at or before the event time"]
+  RV --> PULL["OCI registry<br>GET /v2/org/repo/manifests and blobs"]
+  PULL --> SCAN["trivy config and checkov<br>per config scanners"]
+  SCAN --> SEV{"A finding at fail_severity<br>or higher?"}
+  SEV --> SLACK["Slack post<br>passed or failed"]
+  SEV --> ATTR{"result_attribute set?"}
+  ATTR -- "yes" --> UPD["updateOciRepo<br>key passed or failed"]
+```
+
+| | |
+|---|---|
+| Events in | `repo.published` for bundle repos |
+| Steered by | config `scanners`, `fail_severity`, `result_attribute`, `timeout`, `slack.channel` |
+| Massdriver API | `ociRepo` (query `RecentVersions`), `updateOciRepo` (mutation), OCI registry `GET /v2/{org}/{repo}/manifests/{version}` and `GET /v2/{org}/{repo}/blobs/{digest}` |
+| Other APIs | Slack `chat.postMessage` or an incoming webhook; the `trivy` and `checkov` commands |
+| Stash read | none |
+| Stash written | none |
+
+## Scan attribute
 
 Set `result_attribute` to record the result on the bundle's repo as the attribute `<key>=passed` or
 `<key>=failed`. The automation keeps the repo's other attributes. A scan that cannot finish does not change the
@@ -50,7 +76,7 @@ The config is the `bundle-scanner` section of the [config file](../../README.md#
 | `fail_severity` | `HIGH` | `UNKNOWN`, `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`. A version fails at this severity or above. |
 | `result_attribute` | | The repo attribute that records the result. Empty sets no attribute. |
 | `timeout` | `10m` | The longest time for one bundle version: the pull and every scanner. |
-| `slack.channel` | | The channel for results, with `SLACK_BOT_TOKEN`. Without a channel or a webhook, results go to the logs only. |
+| `slack.channel` | | The channel for results, with `SLACK_BOT_TOKEN`. With `SLACK_WEBHOOK_URL` only, it is ignored. Without a channel or a webhook, results go to the logs only. |
 
 The service account needs `repo:view` and `repo:pull` on the bundle repos. With `result_attribute`, it also needs `repo:update`, and the key must be a custom attribute of your organization for repos.
 
@@ -74,26 +100,30 @@ Copy the signing secret from the destination's **Overview** tab into `MASSDRIVER
 
 ## Run
 
-The scanners are not in the `massdriver-automations` image. Build the image that adds them, from the root of the
-repository:
+The scanners are not in the default image. Use the image with the `-scanner` tag, which runs `bundle-scanner`:
 
 ```bash
-docker build -f automations/bundle-scanner/Dockerfile -t bundle-scanner .
 docker run -p 8080:8080 \
+  -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
   -e MASSDRIVER_ORGANIZATION_ID=acme \
   -e MASSDRIVER_API_KEY=md_... \
   -e MASSDRIVER_SIGNING_SECRET_BUNDLE_SCANNER=whsec_... \
   -e SLACK_BOT_TOKEN=xoxb-... \
-  -v "$PWD/config.yaml:/etc/massdriver-automations/config.yaml:ro" \
-  bundle-scanner
+  ghcr.io/massdriver-cloud/massdriver-automations:0.4-scanner
 ```
 
-The image pins Trivy 0.76.1 and Checkov 3.4.3. Change the versions in the `Dockerfile`.
+The image pins Trivy 0.76.2 and Checkov 3.4.11. To change the versions, edit the
+[`Dockerfile`](Dockerfile) and build from the root of the repository:
+
+```bash
+docker build -f automations/bundle-scanner/Dockerfile -t bundle-scanner .
+```
 
 ## Limits
 
 - The queue holds 100 bundle versions, in memory. When it is full, the automation responds `500`, and Massdriver
   sends the event again later. A restart loses the queue.
 - Duplicate events are dropped by id for one hour, and each version is scanned once per process. Run one replica.
-- A failed pull or scanner is posted to Slack and logged. Massdriver does not send the event again.
+- A failed pull or scanner is posted to Slack and logged. A failed version lookup is only logged. Massdriver does
+  not send the event again, and the version is not scanned again.
 - A bundle larger than 512 MiB is not scanned.
