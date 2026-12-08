@@ -13,6 +13,29 @@ The automation does not know which provisioner ran. Each rule has a `detect` pat
 successfully initialized` or `REVISION: \d+`, and writes nothing when the pattern is not in the logs. Rules for
 every tool can live in one config file.
 
+## How it works
+
+```mermaid
+flowchart LR
+  E["deployment.completed<br>deployment.failed"] --> A{"deployment_action<br>in actions?"}
+  A -- "no" --> X["Ignore"]
+  A -- "yes" --> R{"Any rule's match<br>and actions fit?"}
+  R -- "no" --> X
+  R -- "yes" --> L["DeploymentLogs query"]
+  L -- "no logs yet, under 15 min" --> RE["Answer 500,<br>Massdriver retries"]
+  L -- "lines" --> P["Each rule:<br>detect, patterns, value"]
+  P -- "alphaSetStashEntry" --> S["prefix/key on the deployment<br>immutable"]
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed`, `deployment.failed` |
+| Steered by | event metadata `deployment_action`, event attributes (rule `match`), config `actions`, `results.prefix`, `max_log_mb`, `max_matches`, `rules` |
+| Massdriver API | `DeploymentLogs` (query `deployment.logs`), `alphaSetStashEntry` (mutation) |
+| Other APIs | none |
+| Stash read | none |
+| Stash written | `<results.prefix>/<key>` for each rule, default `md/v1/...`, on the deployment (immutable) |
+
 ## How a rule reads the logs
 
 1. The automation reads the logs of each `deployment.completed` and `deployment.failed` event of the
@@ -24,7 +47,8 @@ every tool can live in one config file.
 4. When the logs end, each rule that detected its tool and matched at least one line builds its value from the
    captures, and the automation writes it to `<prefix>/<key>` on the deployment.
 
-The same deployment always gives the same entries, so a repeated event writes the same values again.
+The same deployment always gives the same entries. Every entry is immutable, so a repeated event keeps the first
+values.
 
 ## Configuration
 
