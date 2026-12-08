@@ -7,6 +7,29 @@ also write a fixed list, so you can try the widget without GitHub.
 
 <img src="environment-card.png" alt="The leaderboard card on Tendwell Visits development: six people ranked by lines of code" width="260">
 
+## How it works
+
+```mermaid
+flowchart TD
+  T["start, then every interval"] --> R{"route has<br>pull_requests or static?"}
+  R -- "static" --> W
+  R -- "pull_requests" --> Q["GitHub GraphQL pullRequests<br>once per distinct query"]
+  Q -- "a repository failed" --> SK["Skip the route<br>last entry stays until its TTL"]
+  Q --> S["Rank authors by score<br>merged, opened, or lines"]
+  S --> W{"players, and the list changed<br>or 1.5 intervals since the last write?"}
+  W -- "no" --> N["No write"]
+  W -- "yes" --> M["alphaSetStashEntry<br>md/v1/leaderboard on each environment<br>TTL 3 intervals"]
+```
+
+| | |
+|---|---|
+| Events in | none. Runs at start and every `interval`. |
+| Steered by | config `interval`, `label`, `routes[].environments`, `title`, `max_players`, `static`, `pull_requests` (`repos`, `base`, `labels`, `paths`, `window`, `score`, `exclude_authors`, `include_bots`) |
+| Massdriver API | `alphaSetStashEntry` (mutation) |
+| Other APIs | GitHub GraphQL `repository.pullRequests` |
+| Stash read | none |
+| Stash written | `md/v1/leaderboard` on each environment in `routes`, with a TTL of three intervals |
+
 ## The entry
 
 The key is `md/v1/leaderboard` in each environment's stash. The value is the widget's people list, best first:
@@ -54,7 +77,7 @@ Filters narrow which pull requests score:
 - `base` keeps the pull requests into one branch.
 - `labels` keeps the pull requests with any of the labels, in any case.
 - `paths` keeps the pull requests that change a file under any of the prefixes, such as `services/billing/`.
-- `exclude_authors` removes logins, such as a bot account that is a user.
+- `exclude_authors` removes logins, in any case, such as a bot account that is a user.
 - GitHub Apps, such as dependabot and renovate, do not score unless `include_bots` is `true`.
 
 ## How it writes
@@ -69,8 +92,7 @@ Filters narrow which pull requests score:
   players do not seem to drop. The last entry stays until its TTL.
 - A route with no players writes nothing. The widget needs at least one person.
 
-The automation keeps what it wrote in memory, and the bundles run one replica. A second replica is safe: both write
-the same value.
+The automation keeps what it wrote in memory. A second replica is safe: both write the same value.
 
 ## Configuration
 
@@ -164,7 +186,7 @@ docker run -p 8080:8080 \
 - The stash API is alpha. Its names start with `alpha` and can change.
 - One query reads at most 1,000 pull requests of a repository. A busy repository with a long window can score
   fewer pull requests than it merged. The automation then logs `github query truncated` at `warn`.
-- `paths` looks at the first 100 files of each pull request.
+- `paths` looks at the first 100 files of each pull request, and `labels` at its first 50 labels.
 - Each page costs about one point of GitHub's GraphQL rate limit, out of 5,000 an hour. Ten repositories with 100
   merged pull requests a month, read every 15 minutes, use about 120 an hour.
 - Authentication is by token. GitHub App authentication is not supported.
