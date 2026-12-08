@@ -35,10 +35,13 @@ on Kubernetes or Amazon ECS.
 flowchart LR
     MD["Massdriver"] -- "signed CloudEvent" --> DEST["Event destination"]
     DEST -- "POST /<name>/hooks/massdriver" --> AUTO["Automation"]
+    TIMER["Schedule or interval"] --> AUTO
     AUTO -- "GraphQL API" --> MD
+    AUTO -- "alphaSetStashEntry" --> STASH["Stash on projects, environments,<br>instances, and deployments"]
     AUTO --> SLACK["Slack / Teams"]
     AUTO --> GH["GitHub"]
     AUTO --> STORE["S3 / Splunk / Datadog / disk"]
+    SRC["PagerDuty / incident.io<br>CloudWatch / Prometheus"] --> AUTO
 ```
 
 ## Automations
@@ -48,25 +51,25 @@ flowchart LR
 | 🗄️ [audit-archiver](automations/audit-archiver) | every event | Archives every event, unchanged, in S3, Splunk, Datadog, or on disk. |
 | ⛓️ [autodeploy-downstream](automations/autodeploy-downstream) | `deployment.completed` | Deploys opted-in dependents when an instance deploys. |
 | 🔍 [bundle-scanner](automations/bundle-scanner) | `repo.published` | Scans each new bundle version with Trivy and Checkov. Uses the `-scanner` image tag. |
-| 🐒 [chaos-monkey](automations/chaos-monkey) | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected` | Sends random presets, merged presets, mutated params, and gibberish to the instances that match its attributes, as proposals, plans, or deployments. |
+| 🐒 [chaos-monkey](automations/chaos-monkey) | none to start a run (cron `schedule` or `POST /chaos-monkey/run`); `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected` to report outcomes | Sends random presets, merged presets, mutated params, and gibberish to the instances that match its attributes, as proposals, plans, or deployments, and posts the outcomes to Slack. |
 | 💸 [cost-explorer](automations/cost-explorer) | `deployment.completed` | Serves a dashboard of instance costs that you can group, filter, and chart over time. |
-| 🧭 [drift](automations/drift) | `deployment.completed`, `deployment.failed`, `deployment.aborted` | Plans instances on a schedule, alerts Slack about drift, and can re-apply the deployed configuration. |
-| 🥶 [freeze-guard](automations/freeze-guard) | `group.created`, `group.updated`, `group.deleted` | Adds deny policies for deployment actions to groups during change freeze windows. |
-| 🐙 [github-deployments](automations/github-deployments) | `deployment.*` | Shows Massdriver deployments as GitHub Deployments. |
+| 🧭 [drift](automations/drift) | `deployment.completed`, `deployment.failed`, `deployment.aborted` | Plans instances on a schedule, alerts Slack about drift, and can re-apply the deployed or the saved configuration. |
+| 🥶 [freeze-guard](automations/freeze-guard) | `group.created`, `group.updated`, `group.deleted`, and a check every minute | Adds deny policies for deployment actions to groups during change freeze windows, and removes them when the window ends or is lifted. |
+| 🐙 [github-deployments](automations/github-deployments) | `deployment.started`, `deployment.completed`, `deployment.failed`, `deployment.aborted` | Shows Massdriver deployments as GitHub Deployments, and writes the deployed commit to the deployment's stash. |
 | 🏆 [leaderboard](automations/leaderboard) | none (reads GitHub on an interval) | Ranks the authors of GitHub pull requests, with routes for repositories, branches, labels, paths, window, and score, and writes the top players to environment leaderboards. A static route writes a fixed list for trying it out. |
 | 🧾 [log-results](automations/log-results) | `deployment.completed`, `deployment.failed` | Reads each finished deployment's logs with your rules, such as plan changes, Helm releases, and Checkov findings, and writes the results to the deployment's stash. |
 | 📟 [oncall](automations/oncall) | none (reads PagerDuty or incident.io on an interval) | Writes who is on call now, by escalation level, to environment on-call cards. A static route writes a fixed list for trying it out. |
-| 🗂️ [params-to-git](automations/params-to-git) | `deployment.completed` | Writes the params of each successful deployment to `params.json` in a GitHub repository, by push or pull request. |
+| 🗂️ [params-to-git](automations/params-to-git) | `deployment.completed` | Writes the params of each successful deployment to `params.json` in a GitHub repository, by push or pull request, and deletes the file on decommission. |
 | 🔃 [pr-sync](automations/pr-sync) | none (reads GitHub on an interval) | Writes the pull requests of a project's GitHub repositories to the project's stash, so a note on the project lists their review, check, and merge state. |
 | 💬 [proposal-chatops](automations/proposal-chatops) | `deployment.proposed`, `deployment.approved`, `deployment.rejected` | Approve or reject proposed deployments from Slack. |
 | 📣 [release-notes](automations/release-notes) | `repo.published` | Posts new bundle versions, and the instances that can upgrade, to Slack and Teams. |
 | ⏪ [rollback-on-failure](automations/rollback-on-failure) | `deployment.failed`, `deployment.completed`, `deployment.aborted` | Links, proposes, or approves a rollback to an opted-in instance's last completed deployment when a deployment fails. Before it approves, it plans the rollback, and leaves one that deletes or replaces resources for a person. |
 | 🔀 [router](automations/router) | configured per route | Runs HTTP requests, commands, and Massdriver API calls for the events that match configured routes. Commands use the `-scripts` image tag. |
-| 🏖️ [sandbox-on-join](automations/sandbox-on-join) | `group_membership.*`, `deployment.completed` | Forks a sandbox environment for each new group member, and removes it when they leave. |
+| 🏖️ [sandbox-on-join](automations/sandbox-on-join) | `group_membership.added`, `group_membership.removed`, `deployment.completed` | Forks a sandbox environment for each new group member, and removes it when they leave. |
 | 🏅 [scorecards](automations/scorecards) | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected`, `alarm.*`, `alarm_state.created`, `instance.*`, `repo.published`, `group_membership.*`, `stash_entry.*` | Scores instances against scorecards of jq checks over stash results and the API, rolls the scores up to environments and projects, and writes the facts they use: delivery, reliability, freshness, pending changes, parity, and ownership. |
 | ⏰ [stale-proposals](automations/stale-proposals) | none (reads the API on a schedule) | Posts a digest of proposed deployments that wait too long for approval, with Slack mentions, and can reject the oldest. |
 | 📈 [stash-sync](automations/stash-sync) | none (reads metrics on an interval) | Copies CloudWatch and Prometheus metrics into stash entries, so widgets show health, usage, traffic, and banners. A simulate mode writes changing values for demos. |
-| 🚦 [statuspage](automations/statuspage) | `alarm.*`, `alarm_state.created`, `deployment.*`, `instance.*`, `stash_entry.*` | Serves a public status page from alarms, instances, deployments, and stash health and banners. |
+| 🚦 [statuspage](automations/statuspage) | `alarm.*`, `alarm_state.created`, `deployment.started`, `deployment.completed`, `deployment.failed`, `deployment.aborted`, `instance.created`, `instance.updated`, `instance.deleted`, `instance.moved`, `instance.orphaned`, `stash_entry.*` | Serves a public status page from alarms, instances, deployments, and stash health and banners. |
 | 🚂 [upgrade-train](automations/upgrade-train) | `repo.published`, `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected` | Moves each new bundle version through stages of instances, such as dev, staging, and prod, with a soak time and an alarm check between stages. |
 
 Each automation's README has its config, its environment variables, and the `mass event destination create`
