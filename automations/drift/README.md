@@ -8,6 +8,35 @@ deployed.
 
 ![Results of the drift plan of Care Sessions: two changes](deployment-results.png)
 
+## How it works
+
+```mermaid
+flowchart TD
+  T["checks schedule<br>or POST /drift/run"] --> Q["instances query<br>PROVISIONED, checks match"]
+  Q --> I["instance query"]
+  I -- "deployment in progress<br>or no completed PROVISION" --> SK["Skip"]
+  I -- "latestProvision" --> P["planDeployment"]
+  P --> E["deployment.completed<br>deployment.failed<br>deployment.aborted<br>action PLAN"]
+  E -- "completed" --> L["DeploymentLogs query<br>read with patterns"]
+  E -- "failed, aborted,<br>or no event in 6h" --> SL["Slack chat.postMessage"]
+  L -- "alphaSetStashEntry" --> ST["md/v1/drift on the instance<br>md/v1/changes/drift on the plan"]
+  L --> M{"drifted, mode is not detect,<br>no undeployed changes?"}
+  M -- "no" --> SL
+  M -- "resolve_with deployed" --> RB["rollbackDeployment<br>then approveDeployment in resolve mode"]
+  M -- "resolve_with saved" --> CD["createDeployment in resolve mode<br>proposeDeployment in propose mode"]
+  RB -- "thread reply" --> SL
+  CD -- "thread reply" --> SL
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed`, `deployment.failed`, `deployment.aborted`, only for `PLAN` deployments that drift started. Checks start on their `schedule` and from `POST /drift/run`. |
+| Steered by | config `checks[].match` (effective attributes), `schedule`, `mode`, `resolve_with`, `max_concurrent`, `patterns`, `notify_clean`, `summary`; event metadata `deployment_action` |
+| Massdriver API | `instances`, `instance`, `DeploymentLogs` (queries); `planDeployment`, `rollbackDeployment`, `approveDeployment`, `createDeployment`, `proposeDeployment`, `alphaSetStashEntry` (mutations) |
+| Other APIs | Slack `chat.postMessage`, or an incoming webhook |
+| Stash read | none |
+| Stash written | `md/v1/drift` on the instance; `md/v1/changes/drift` on the plan deployment (immutable). `results.prefix` replaces `md/v1`. |
+
 ## How a check runs
 
 1. The check lists the `PROVISIONED` instances whose effective attributes match `match`.
@@ -100,7 +129,8 @@ With `resolve` or `propose`, the alert names the drift, and a reply in its threa
 curl -X POST -H "Authorization: Bearer $DRIFT_RUN_TOKEN" "https://automations.example.com/drift/run?check=prod-nightly"
 ```
 
-The response is `202`. A request for a check that does not exist gets `404`.
+The response is `202`. A wrong token gets `401`. A check that does not exist gets `404`. Without
+`DRIFT_RUN_TOKEN`, the route does not exist.
 
 ## Service account permissions
 
@@ -122,7 +152,7 @@ When a plan completes, drift writes two JSON entries:
 | `md/v1/drift` | The instance | Drift | `{"status": "detected", "resources": 2, "checked_at": "2026-11-27T20:03:24Z"}`. `status` is `none`, `detected`, or `unknown`. `resources` is the sum of the counts in the plan summaries. |
 | `md/v1/changes/drift` | The plan deployment | Changes | `{"tool": "drift", "add": 0, "change": 1, "destroy": 1}`, summed over the bundle's steps. Not written when the result is unknown, because some steps have no count. |
 
-The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged at `debug` and never fails the event, so Massdriver does not send it again.
+The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged at `warn` and never fails the event, so Massdriver does not send it again. A deployment entry that is already set stays, and is logged at `debug`.
 
 The service account needs `stash:write` on the instances.
 
