@@ -10,11 +10,35 @@ because the deployment is no longer `PROPOSED`, only the person who clicked sees
 A proposal that is approved or rejected in Massdriver, the CLI, or the API also updates its Slack message, for
 example `Rejected by Sam Lee in Massdriver`, and the buttons go away.
 
+## How it works
+
+```mermaid
+flowchart LR
+  P["deployment.proposed"] --> CH{"channel_attribute<br>on the instance?"}
+  CH -- "yes" --> POST["Slack chat.postMessage<br>to that channel"]
+  CH -- "no" --> POST2["Slack chat.postMessage<br>to slack.channel"]
+  CLICK["Slack click<br>POST /proposal-chatops/slack/interactions"] --> AU{"User in allowed_users,<br>or list empty?"}
+  AU -- "no" --> EPH["Slack chat.postEphemeral"]
+  AU -- "yes" --> MUT["approveDeployment or<br>rejectDeployment"]
+  MUT -- "ok" --> UPD["Slack chat.update<br>Approved or Rejected in Slack"]
+  MUT -- "error" --> EPH
+  D["deployment.approved<br>deployment.rejected"] --> UPD2["Slack chat.update<br>decided in Massdriver, no buttons"]
+```
+
+| | |
+|---|---|
+| Events in | `deployment.proposed`, `deployment.approved`, `deployment.rejected`; Slack interactivity on `POST /proposal-chatops/slack/interactions` |
+| Steered by | instance attribute named by `slack.channel_attribute`, config `slack.channel`, `slack.allowed_users` |
+| Massdriver API | `approveDeployment` (mutation), `rejectDeployment` (mutation) |
+| Other APIs | Slack Web API `chat.postMessage`, `chat.update`, `chat.postEphemeral` |
+| Stash read | none |
+| Stash written | none |
+
 ## Slack app
 
 Use the [Slack app](../../README.md#slack) of the repository. Set its interactivity request URL to
-`https://<host>/proposal-chatops/slack/interactions`. proposal-chatops needs the bot token: a webhook cannot update a message or
-receive a click.
+`https://<host>/proposal-chatops/slack/interactions`. proposal-chatops needs the bot token: a webhook cannot update
+a message or receive a click.
 
 ## Configuration
 
@@ -35,12 +59,8 @@ The config is the `proposal-chatops` section of the [config file](../../README.m
 | Key | Default | |
 |---|---|---|
 | `slack.channel` | | Required. The channel name or ID for proposals. |
-| `slack.channel_attribute` | | An attribute key. When the instance has this attribute, its value names the channel instead of `slack.channel`. |
+| `slack.channel_attribute` | | An attribute key, such as `slack_channel`. When the instance has this attribute, its value names the channel instead of `slack.channel`. It is a custom attribute that you create in your organization. Massdriver does not define it. |
 | `slack.allowed_users` | | Slack user IDs that can click the buttons. Empty allows everybody in the channel. |
-
-> [!NOTE]
-> The key of `slack.channel_attribute`, such as `slack_channel`, is a custom attribute you create in your
-> organization. Massdriver doesn't define it; this automation reads it.
 
 The service account needs `instance:deploy` on the instances. Massdriver gates approval and rejection with that
 permission.
