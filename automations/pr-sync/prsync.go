@@ -29,7 +29,6 @@ const (
 var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Writes the pull requests of a project's GitHub repositories to the project's stash, for notes.",
-	Events:      []string{"deployment.completed"},
 	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
 		if err := section.Decode(&cfg); err != nil {

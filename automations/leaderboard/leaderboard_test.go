@@ -515,6 +515,9 @@ func TestHandleIgnoresEvents(t *testing.T) {
 	if n := len(e.api.calls()); n != 0 {
 		t.Errorf("writes = %d", n)
 	}
+	if len(Definition.Events) != 0 {
+		t.Errorf("Definition.Events = %v, want none", Definition.Events)
+	}
 }
 
 func TestConfigErrors(t *testing.T) {
