@@ -12,7 +12,29 @@ An instance is listed only when it is `PROVISIONED` or `FAILED`. An instance can
 `availableUpgrade` is the new version.
 
 Development versions, such as `1.3.1-dev.20261124T055403Z`, are skipped. Set `include_development: true` to post
-them.
+them. Any version with a `-` counts as a development version.
+
+## How it works
+
+```mermaid
+flowchart LR
+  E["repo.published"] --> V["BundleVersions query<br>newest version at or before the event time"]
+  V -- "development version<br>and include_development false" --> S["skip"]
+  V -- "already posted" --> S
+  V --> I["RepoInstances query<br>PROVISIONED or FAILED"]
+  I --> N["note: changelog,<br>instances that can upgrade,<br>instances on a release channel"]
+  N -- "slack.channel or SLACK_WEBHOOK_URL" --> SL["Slack chat.postMessage<br>or incoming webhook"]
+  N -- "teams.enabled" --> T["POST Adaptive Card<br>to Teams Workflows webhook"]
+```
+
+| | |
+|---|---|
+| Events in | `repo.published` |
+| Steered by | config `include_development`, `slack.channel`, `teams.enabled`, `teams.webhook_url_env` |
+| Massdriver API | `ociRepo` (query `BundleVersions`), `instances` (query `RepoInstances`) |
+| Other APIs | Slack `chat.postMessage` or an incoming webhook, Microsoft Teams Workflows webhook |
+| Stash read | none |
+| Stash written | none |
 
 ## Configuration
 
