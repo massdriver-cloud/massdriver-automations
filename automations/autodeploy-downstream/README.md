@@ -26,6 +26,33 @@ The automation skips an instance that is not `PROVISIONED`, so it never creates 
 A downstream deploy that completes sends its own `deployment.completed` event, so changes cascade through
 the graph one level at a time.
 
+## How it works
+
+```mermaid
+flowchart TD
+  EV["deployment.completed<br>deployment_action PROVISION"] --> UP{"A rule's upstream<br>matches the event attributes?"}
+  UP -- "no" --> SKIP["Skip"]
+  UP -- "yes" --> Q1["Upstream query<br>resources the upstream produces"]
+  Q1 --> Q2["ResourceConsumers query<br>remote references, environment defaults"]
+  Q2 --> Q3["EnvironmentInstances query<br>instances of each environment"]
+  Q3 --> DEP{"A dependency uses<br>a produced resource?"}
+  DEP -- "yes" --> RULE{"First rule whose downstream<br>matches effectiveAttributes"}
+  RULE --> PROV{"Status PROVISIONED?"}
+  PROV -- "action deploy" --> CD["createDeployment"]
+  PROV -- "action propose" --> PD["proposeDeployment"]
+  CD --> STASH["alphaSetStashEntry<br>md/v1/step/autodeploy<br>on the new deployment"]
+  PD --> STASH
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed` with `deployment_action` `PROVISION` |
+| Steered by | event attributes (rule `upstream`), instance effective attributes (rule `downstream`, default `autodeploy=true`), config `rules`, `results.prefix` |
+| Massdriver API | `instance` (query `Upstream`), `resource` (query `ResourceConsumers`), `environment` (query `EnvironmentInstances`), `createDeployment` and `proposeDeployment` (mutations), `alphaSetStashEntry` (mutation) |
+| Other APIs | none |
+| Stash read | none |
+| Stash written | `md/v1/step/autodeploy` on each downstream deployment it creates or proposes (immutable) |
+
 ## Configuration
 
 | Variable | |
@@ -113,11 +140,13 @@ On each downstream deployment it creates or proposes, the automation writes:
 
 | Key | Stash | Label | Value |
 |---|---|---|---|
-| `md/v1/step/autodeploy` | The downstream deployment | Autodeploy | `{"tool": "autodeploy-downstream", "status": "succeeded", "finished_at": "...", "message": "Deployed by rule autodeploy=true after upstream api-prod-db completed deployment <id>"}` |
+| `md/v1/step/autodeploy` | The downstream deployment | Autodeploy | `{"tool": "autodeploy-downstream", "action": "apply", "status": "succeeded", "finished_at": "...", "message": "Deployed by rule autodeploy=true after upstream api-prod-db completed deployment <id>"}` |
 
-The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged at `debug` and never fails the event, so Massdriver does not send it again.
+For a proposed deployment, the message starts with `Proposed by rule`.
 
-The service account needs `stash:write` on the instances.
+The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged as a warning and never fails the event, so Massdriver does not send it again.
+
+The service account needs `stash:write` on the downstream instances.
 
 ## Event destination
 
@@ -151,4 +180,5 @@ docker run -p 8080:8080 \
 
 - Duplicate events are dropped by id for one hour, in memory. Run one replica.
 - The automation responds before it deploys. A failed deploy is logged, and Massdriver does not retry it.
+- The lookups and deploys for one event must finish within 2 minutes.
 - Each downstream deploys with its saved params and its current version constraint.
