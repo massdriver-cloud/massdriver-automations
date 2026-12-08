@@ -1,11 +1,39 @@
 # chaos-monkey
 
-On a schedule, picks instances that match a set of attributes at random and sends each one a deployment with
+On a schedule, or on a [run request](#run-now), picks instances that match a set of attributes at random and sends each one a deployment with
 params it made up. Then posts to Slack what it sent, and how each deployment ended.
 
 ![A plan of Reminder Sender in Tendwell development, started by chaos-monkey with the Production preset](deployment.png)
 
 ![The chaos-monkey result on that plan](deployment-results.png)
+
+## How it works
+
+```mermaid
+flowchart TD
+  T["schedule, or<br>POST /chaos-monkey/run"] --> MI["instances query MatchingInstances<br>config match and status"]
+  MI --> I["instance query Instance<br>params, paramsSchema, latestDeployment"]
+  I --> BUSY{"A deployment in progress,<br>or a proposal waiting?"}
+  BUSY -- "yes" --> NEXT["Skip, try the next instance"]
+  BUSY -- "no" --> STRAT["Pick a strategy by weight<br>preset, merge, mutate, gibberish"]
+  STRAT --> MODE{"mode"}
+  MODE -- "propose" --> PD["proposeDeployment<br>PROVISION"]
+  MODE -- "plan or deploy" --> CD["createDeployment<br>PLAN or PROVISION"]
+  PD --> STASH["alphaSetStashEntry<br>md/v1/step/chaos-monkey"]
+  CD --> STASH
+  STASH --> SL["Slack post"]
+  EV["deployment.completed, failed,<br>aborted, rejected"] --> PFX{"Message starts with<br>chaos-monkey: ?"}
+  PFX -- "yes" --> SL2["Slack post with the outcome"]
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed`, `deployment.failed`, `deployment.aborted`, `deployment.rejected`, only for deployments whose message starts with `chaos-monkey: `. Runs start from `schedule` or `POST /chaos-monkey/run`. |
+| Steered by | instance effective attributes (config `match`), config `status`, `mode`, `instances`, `strategies`, `mutate.rate`, `gibberish.max_fields`, `seed`, `signature`, `schedule`, `timezone` |
+| Massdriver API | `instances` (query `MatchingInstances`), `instance` (query `Instance`), `proposeDeployment` and `createDeployment` (mutations), `alphaSetStashEntry` (mutation) |
+| Other APIs | Slack `chat.postMessage` or an incoming webhook |
+| Stash read | none |
+| Stash written | `md/v1/step/chaos-monkey` on each deployment it creates or proposes (immutable) |
 
 Each run picks one strategy per instance, by weight, from those that fit the instance's bundle:
 
@@ -106,11 +134,13 @@ On each deployment it creates or proposes, the automation writes:
 
 | Key | Stash | Label | Value |
 |---|---|---|---|
-| `md/v1/step/chaos-monkey` | The deployment | Chaos monkey | `{"tool": "chaos-monkey", "status": "succeeded", "finished_at": "...", "message": "<strategy>: <what it changed>"}` |
+| `md/v1/step/chaos-monkey` | The deployment | Chaos monkey | `{"tool": "chaos-monkey", "action": "apply", "status": "succeeded", "finished_at": "...", "message": "<strategy>: <what it changed>"}` |
 
-The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged at `debug` and never fails the event, so Massdriver does not send it again.
+`action` is `plan` in `plan` mode. Params that Massdriver rejects create no deployment, so they get no result.
 
-The service account needs `stash:write` on the instances.
+The keys become widgets once the server's widget catalog has them. Until then, the server rejects an `md/` key that is not in the catalog. Set `results.prefix` to a prefix outside `md/`, such as `results/v1`, to see each result as a metadata row with its label meanwhile. A failed write is logged as a warning and never fails the run.
+
+The service account needs `stash:write` on the matching instances.
 
 ## Event destination
 
@@ -151,5 +181,7 @@ docker run -p 8080:8080 \
 - Each run starts from the instance's current params, so the chaos builds up: a `PROVISION` that runs, in `deploy`
   mode or after an approval, leaves its params on the instance for the next run. To go back, deploy the params you
   want, or roll back to a completed deployment.
-- Runs do not overlap. A run that starts while another is going waits for it.
+- Runs do not overlap. A run that starts while another is going waits for it. A run stops after 10 minutes.
+- A deployment message has at most 240 characters. A longer description is cut, and a signature that leaves
+  too little room is dropped.
 - Duplicate events are dropped by id for one hour, in memory. Run one replica.
