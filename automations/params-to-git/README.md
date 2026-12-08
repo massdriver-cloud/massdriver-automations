@@ -18,6 +18,32 @@ configuration in pull requests, to search it, or to compare environments with `d
 - Writes to one branch run one at a time, in the order the events arrive. An event for a deployment older than the
   instance's last completed `PROVISION` is skipped, so a late or repeated event never overwrites newer params.
 
+## How it works
+
+```mermaid
+flowchart LR
+  E["deployment.completed"] --> A{"deployment_action?"}
+  A -- "PLAN" --> X["Ignore"]
+  A -- "PROVISION or DECOMMISSION" --> M{"First mapping whose match<br>fits the attributes,<br>else defaults"}
+  M -- "skip, or on_decommission keep" --> X
+  M --> Q["Instance query<br>status, latestProvision params,<br>bundle paramsSchema"]
+  Q -- "newer deployment or redeployed" --> X
+  Q -- "mask or omit secrets" --> S{"strategy"}
+  S -- "push" --> P["GitHub PUT or DELETE<br>contents params.json on branch"]
+  S -- "pull_request" --> PR["GitHub refs, contents,<br>POST pulls, requested_reviewers"]
+  S -- "stdout" --> O["Print block"]
+  S -- "directory" --> D["File under debug.directory"]
+```
+
+| | |
+|---|---|
+| Events in | `deployment.completed` with `deployment_action` `PROVISION` or `DECOMMISSION` |
+| Steered by | event attributes `md-project`, `md-environment`, `md-component`, `md-instance`, and custom attributes (mapping `match`); config `github`, `debug`, `defaults`, `mappings`; env `PARAMS_MASK_KEY` |
+| Massdriver API | `Instance` (query) |
+| Other APIs | GitHub REST `GET`/`PUT`/`DELETE /repos/{owner}/{repo}/contents/{path}`, `GET /repos/{owner}/{repo}/git/ref/heads/{branch}`, `POST /repos/{owner}/{repo}/git/refs`, `PATCH /repos/{owner}/{repo}/git/refs/heads/{branch}`, `GET`/`POST /repos/{owner}/{repo}/pulls`, `POST /repos/{owner}/{repo}/pulls/{n}/requested_reviewers` |
+| Stash read | none |
+| Stash written | none |
+
 ## Where each instance goes
 
 A mapping matches the attributes of the deployment event: `md-project`, `md-environment`, `md-component`, and
