@@ -1,16 +1,46 @@
 # audit-archiver
 
-Store every Massdriver event in one or more sinks: S3 (or an S3-compatible store), Splunk, and Datadog.
+Store every Massdriver event in one or more sinks: S3 (or an S3-compatible store), Splunk, Datadog, or a local
+directory.
 
 Each sink gets the request body exactly as Massdriver signed it. The automation responds `204` only after every
-configured sink accepted the event. When a sink fails, the automation responds `500`, and Massdriver retries the
-event. The retry writes only to the sinks that failed.
+sink accepts the event. When a sink fails, the automation responds `500`, and Massdriver retries the event. The
+retry writes only to the sinks that failed.
+
+## How it works
+
+```mermaid
+flowchart LR
+  EV["Any event<br>POST /audit-archiver/hooks/massdriver"] --> SIG{"Signature valid?"}
+  SIG -- "no" --> R401["401, no retry"]
+  SIG -- "yes" --> PEND["Sinks that do not hold<br>this event id yet"]
+  PEND --> S3["S3 PutObject"]
+  PEND --> SPL["Splunk HEC<br>POST /services/collector/event"]
+  PEND --> DD["Datadog<br>POST /api/v2/logs"]
+  PEND --> DISK["Disk file"]
+  S3 --> ALL{"Every sink accepted<br>within 8 seconds?"}
+  SPL --> ALL
+  DD --> ALL
+  DISK --> ALL
+  ALL -- "yes" --> OK["204"]
+  ALL -- "no" --> RETRY["500, Massdriver retries"]
+```
+
+| | |
+|---|---|
+| Events in | every event type |
+| Steered by | config `disk`, `s3`, `splunk`, `datadog` |
+| Massdriver API | none |
+| Other APIs | AWS S3 `PutObject`, Splunk HEC `POST /services/collector/event`, Datadog Logs `POST /api/v2/logs` |
+| Stash read | none |
+| Stash written | none |
 
 | Sink | What it writes |
 |---|---|
 | S3 | One object for each event, at `<prefix>/YYYY/MM/DD/HH/<time>-<id>.json`. The time is the event `time` in UTC, such as `20261124T055403.482913Z`. The object has the content type `application/cloudevents+json` and the metadata `webhook-id`. A redelivered event writes the same key. |
 | Splunk | One HEC event. `event` is the body as a string. `time` is the event `time`. The indexed fields are `webhook_id` and `event_type`. |
 | Datadog | One log. `message` is the body as a string, and Datadog parses it as JSON. The log also has `webhook_id`, `ddsource:massdriver`, and the `service` and `ddtags` that you set. |
+| Disk | One file for each event, at `<dir>/YYYY/MM/DD/HH/<time>-<id>.json`, the same layout as S3. A redelivered event overwrites its file. |
 
 ## Configuration
 
@@ -29,7 +59,7 @@ The config is the `audit-archiver` section of the [config file](../../README.md#
 
 | Key | Default | |
 |---|---|---|
-| `disk` | | Turns on the disk sink. |
+| `disk` | | Turns on the disk sink, for testing or a mounted volume. |
 | `disk.dir` | | Required with `disk`. Events are written to `<dir>/YYYY/MM/DD/HH/<time>-<id>.json`. |
 | `s3` | | Turns on the S3 sink. |
 | `s3.bucket` | | Required with `s3`. |
@@ -51,7 +81,7 @@ The config is the `audit-archiver` section of the [config file](../../README.md#
 | `datadog.service` | `massdriver` | |
 | `datadog.tags` | | Tags for each log, such as `[env:prod, team:platform]`. |
 
-Set at least one of `s3`, `splunk`, and `datadog`. The S3 credentials need `s3:PutObject` on the bucket. With Object Lock, they also need `s3:PutObjectRetention`.
+Set at least one of `disk`, `s3`, `splunk`, and `datadog`. The S3 credentials need `s3:PutObject` on the bucket. With Object Lock, they also need `s3:PutObjectRetention`.
 
 ## Event destination
 
