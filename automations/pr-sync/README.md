@@ -4,9 +4,31 @@ On an interval, reads the pull requests of the GitHub repositories that belong t
 them to one JSON entry in the project's stash. A [note](https://docs.massdriver.cloud/guides/annotations/notes)
 pinned to the project can then list what is waiting for review, what is running checks, and what is merging.
 
+## How it works
+
+```mermaid
+flowchart LR
+  T["Every interval, default 2m"] --> Q["GitHub GraphQL<br>PullRequests query<br>once per repository"]
+  Q --> P{"Each project:<br>all its repos read?"}
+  P -- "a query failed" --> K["Skip project,<br>last entry stays until TTL"]
+  P -- "yes" --> B["Build list: state, merged_window,<br>max_prs"]
+  B --> C{"Changed, or<br>2 intervals old?"}
+  C -- "no" --> N["Skip write"]
+  C -- "yes" --> W["alphaSetStashEntry<br>github/prs on the project<br>TTL 3 intervals"]
+```
+
+| | |
+|---|---|
+| Events in | none. `Definition` lists `deployment.completed`, and the destination's condition is `false`. |
+| Steered by | config `interval`, `key`, `label`, `merged_window`, `max_prs`, `github`, `projects` |
+| Massdriver API | `alphaSetStashEntry` (mutation) |
+| Other APIs | GitHub GraphQL `PullRequests` query (`repository.pullRequests`, open and merged) |
+| Stash read | none |
+| Stash written | `key`, default `github/prs`, on each project in `projects`, TTL of three intervals |
+
 ## The entry
 
-The key is `github/prs` in each project's stash. The value:
+The key is `key`, `github/prs` by default, in each project's stash. The value:
 
 ```json
 {
