@@ -7,6 +7,32 @@ without a provider.
 
 <img src="environment-card.png" alt="The on-call card on Tendwell Visits development: primary, secondary, and escalation" width="260">
 
+## How it works
+
+```mermaid
+flowchart LR
+  T["Every interval, default 2m"] --> R{"Each route:<br>which source?"}
+  R -- "pagerduty" --> PD["PagerDuty REST<br>GET /oncalls"]
+  R -- "incident_io" --> IIO["incident.io<br>GET /v2/schedules/ID<br>GET /v2/escalation_paths/ID"]
+  R -- "static" --> L["People list"]
+  PD --> L
+  IIO --> L
+  PD -- "query failed" --> K["Skip route,<br>last entry stays until TTL"]
+  IIO -- "query failed" --> K
+  L --> C{"Changed, or<br>2 intervals old?"}
+  C -- "no" --> N["Skip write"]
+  C -- "yes" --> W["alphaSetStashEntry<br>md/v1/oncall on each environment<br>TTL 3 intervals"]
+```
+
+| | |
+|---|---|
+| Events in | none. `Definition` lists `deployment.completed`, and the destination's condition is `false`. |
+| Steered by | config `interval`, `label`, `pagerduty`, `incident_io`, `routes` |
+| Massdriver API | `alphaSetStashEntry` (mutation) |
+| Other APIs | PagerDuty REST `GET /oncalls`, incident.io `GET /v2/schedules/{id}` and `GET /v2/escalation_paths/{id}` |
+| Stash read | none |
+| Stash written | `md/v1/oncall` on each route's environments, TTL of three intervals |
+
 ## The entry
 
 The key is `md/v1/oncall` in each environment's stash. The value is the widget's people list, in order:
