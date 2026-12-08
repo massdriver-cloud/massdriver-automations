@@ -3,6 +3,31 @@
 When a person joins a configured group, fork a template environment for them. When they leave, decommission
 the fork and, if configured, delete it.
 
+## How it works
+
+```mermaid
+flowchart TD
+  A["group_membership.added"] --> C1["AccountGroups query<br>Sandboxes query"]
+  C1 -- "still in the group,<br>no sandbox from this template" --> I["EnvironmentIds query<br>first free identifier"]
+  I --> F["forkEnvironment mutation<br>attributes owner and sandbox=true"]
+  F -- "deploy: true" --> D["deployEnvironment mutation"]
+  B["group_membership.removed"] --> C2["AccountGroups query<br>Sandboxes query"]
+  C2 -- "no other group gives the template" --> K{"instance PROVISIONED or FAILED?"}
+  K -- "yes" --> DC["decommissionEnvironment mutation"]
+  K -- "no, and deleteAfterDecommission" --> DEL["deleteEnvironment mutation"]
+  DC -. "deployment.completed DECOMMISSION<br>attribute sandbox=true" .-> E["Environment query<br>MembersByEmail query<br>AccountGroups query"]
+  E -- "nothing active, owner not in the group,<br>deletable, deleteAfterDecommission" --> DEL
+```
+
+| | |
+|---|---|
+| Events in | `group_membership.added`, `group_membership.removed`, `deployment.completed` with `deployment_action` `DECOMMISSION` and attribute `sandbox=true` |
+| Steered by | config `sandboxes[]` (`group`, `project`, `environment`, `deploy`, `deleteAfterDecommission`, `copy*`), environment attributes `owner` and `sandbox` |
+| Massdriver API | `groups`, `organization.members`, `environments`, `environment` (queries), `forkEnvironment`, `deployEnvironment`, `decommissionEnvironment`, `deleteEnvironment` (mutations) |
+| Other APIs | none |
+| Stash read | none |
+| Stash written | none |
+
 The fork gets two attributes:
 
 - `owner=<email>`, the email of the person
@@ -13,8 +38,10 @@ The fork gets two attributes:
 > and the event destination reads `sandbox`. See [Configuration](#configuration) for when you must create them first.
 
 The fork identifier comes from the local part of the email, lowercased, with every character other than `a-z`
-and `0-9` removed, and cut to 20 characters. `Sam.Lee@example.com` in project `api` gets `api-samlee`. When the
-project already has that environment, the next free one of `samlee2` to `samlee99` is used.
+and `0-9` removed, and cut to 20 characters. An email with none of those characters gets `sandbox`.
+`Sam.Lee@example.com` in project `api` gets `api-samlee`. When the project already has that environment, the
+first free one of `samlee2` to `samlee99` is used. The fork's name is the person's name and the identifier, such as
+`Sam Lee (samlee)`.
 
 A person gets one sandbox for each template. When they join a group and already have a sandbox from the same
 template, nothing happens.
@@ -23,15 +50,20 @@ When a person leaves a group, every sandbox they own from that group's templates
 another of their groups gives them the same template. A sandbox with no `PROVISIONED` or `FAILED` instances
 is deleted right away if `deleteAfterDecommission` is set.
 
-Each instance that finishes a `DECOMMISSION` sends a `deployment.completed` event. When the sandbox then has
-no `PROVISIONED` or `FAILED` instances, its owner is not in a group that gives its template, and Massdriver
-reports it as deletable, the sandbox is deleted. A sandbox that the owner decommissions while still in the
-group is kept.
+Each instance that finishes a `DECOMMISSION` sends a `deployment.completed` event. The sandbox is deleted when
+all of these are true:
 
-Before each action, the current group memberships of the person are read from the API. Events that arrive out
-of order or twice do not fork or tear down a second time.
+- a rule for its template sets `deleteAfterDecommission`
+- it has no `PROVISIONED` or `FAILED` instances
+- its owner is in no group that gives its template
+- Massdriver reports it as deletable
 
-Service accounts that join a group are ignored.
+A sandbox that the owner decommissions while still in the group is kept.
+
+Before each action, the automation reads the person's current groups from the API. Events that arrive out of
+order or twice do not fork or tear down a second time.
+
+The automation ignores service accounts that join a group.
 
 ## Configuration
 
@@ -53,7 +85,7 @@ The config is the `sandbox-on-join` section of the [config file](../../README.md
 | `sandboxes[].project` | | Required. The project of the template environment. Forks go into the same project. |
 | `sandboxes[].environment` | | Required. The template environment. |
 | `sandboxes[].deploy` | `false` | Deploy the fork after it is created. |
-| `sandboxes[].deleteAfterDecommission` | `false` | Delete the fork after its decommission completes. |
+| `sandboxes[].deleteAfterDecommission` | `false` | Delete the fork after the person leaves and its decommission completes. |
 | `sandboxes[].copyEnvironmentDefaults` | `false` | Copy the template's environment defaults. |
 | `sandboxes[].copySecrets` | `false` | Copy the secrets of the template's instances. |
 | `sandboxes[].copyRemoteReferences` | `false` | Copy the template's remote references. |
