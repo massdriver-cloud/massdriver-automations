@@ -149,7 +149,8 @@ type Rollback struct {
 
 	mu sync.Mutex
 	// threads holds the notice of each rollback deployment, so the guard's decision and the rollback's outcome are
-	// replies to that notice.
+	// replies to that notice. A notice without a thread, such as a webhook post, is kept too, so the outcome of
+	// its rollback is still posted.
 	threads map[string]thread
 }
 
@@ -714,9 +715,6 @@ func (r *Rollback) link(ev automation.Event, deploymentID, text string) string {
 // notifyRollback posts the notice of a rollback and keeps where it landed, so later news is a reply.
 func (r *Rollback) notifyRollback(ctx context.Context, log *slog.Logger, rollbackID, text string) {
 	posted := r.notify(ctx, log, thread{}, text)
-	if posted.TS == "" {
-		return
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
