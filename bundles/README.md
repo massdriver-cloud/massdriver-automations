@@ -124,7 +124,9 @@ buckets, set IAM on them, and turn on the APIs that the bundle uses. The bundle 
   that answers PromQL from the project's Cloud Monitoring, and `roles/monitoring.viewer` on the project for the
   service account. Google Cloud metrics take their
   [PromQL names](https://cloud.google.com/monitoring/promql/promql-mapping), such as
-  `run_googleapis_com:request_count`.
+  `run_googleapis_com:request_count`. Cloud Run refuses a service that mixes ghcr.io images with images from other
+  registries, so the automation's image then comes through an Artifact Registry remote repository that proxies
+  ghcr.io.
 
 Cloud Run has no AWS role. stash-sync reads CloudWatch, and audit-archiver writes to S3, only with the
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets.
