@@ -33,7 +33,6 @@ const (
 var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Ranks the authors of GitHub pull requests and writes the top players to environment leaderboards.",
-	Events:      []string{"deployment.completed"},
 	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
 		if err := section.Decode(&cfg); err != nil {

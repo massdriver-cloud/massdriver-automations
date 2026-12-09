@@ -27,7 +27,6 @@ const queryTimeout = 30 * time.Second
 var Definition = automation.Definition{
 	Name:        automationName,
 	Description: "Writes who is on call now, from PagerDuty or incident.io, to environment on-call cards.",
-	Events:      []string{"deployment.completed"},
 	New: func(ctx context.Context, section automation.Config) (automation.Automation, error) {
 		var cfg Config
 		if err := section.Decode(&cfg); err != nil {

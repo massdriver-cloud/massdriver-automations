@@ -26,7 +26,7 @@ flowchart LR
 
 | | |
 |---|---|
-| Events in | none. `Definition` lists `deployment.completed`, and the destination's condition is `false`. |
+| Events in | none. The destination's condition is `false`. |
 | Steered by | config `interval`, `label`, `pagerduty`, `incident_io`, `routes` |
 | Massdriver API | `alphaSetStashEntry` (mutation) |
 | Other APIs | PagerDuty REST `GET /oncalls`, incident.io `GET /v2/schedules/{id}` and `GET /v2/escalation_paths/{id}` |

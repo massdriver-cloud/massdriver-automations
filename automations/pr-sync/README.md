@@ -19,7 +19,7 @@ flowchart LR
 
 | | |
 |---|---|
-| Events in | none. `Definition` lists `deployment.completed`, and the destination's condition is `false`. |
+| Events in | none. The destination's condition is `false`. |
 | Steered by | config `interval`, `key`, `label`, `merged_window`, `max_prs`, `github`, `projects` |
 | Massdriver API | `alphaSetStashEntry` (mutation) |
 | Other APIs | GitHub GraphQL `PullRequests` query (`repository.pullRequests`, open and merged) |
