@@ -12,7 +12,8 @@ without a Prisma Cloud API key, so its findings count as `unrated` (`UNKNOWN`). 
 `fail_severity` is `UNKNOWN`. The Slack message has the count for each severity and lists the first 10 findings
 that cause a failure.
 
-Scans run one at a time, after the automation responds to Massdriver. Each bundle version is scanned once.
+Scans run one at a time, after the automation responds to Massdriver. Each bundle version is scanned once, unless
+the scan fails.
 
 ## How it works
 
@@ -123,7 +124,8 @@ docker build -f automations/bundle-scanner/Dockerfile -t bundle-scanner .
 
 - The queue holds 100 bundle versions, in memory. When it is full, the automation responds `500`, and Massdriver
   sends the event again later. A restart loses the queue.
-- Duplicate events are dropped by id for one hour, and each version is scanned once per process. Run one replica.
+- Duplicate events are dropped by id for one hour, and each version is scanned once per process unless its scan fails. Run one replica.
 - A failed pull or scanner is posted to Slack and logged. A failed version lookup is only logged. Massdriver does
-  not send the event again, and the version is not scanned again.
+  not send the event again on its own. If the event arrives again, after the hour that drops duplicates, the version
+  is scanned again.
 - A bundle larger than 512 MiB is not scanned.
