@@ -4,7 +4,7 @@ Runs [params-to-git](../../automations/params-to-git) on a Kubernetes cluster. W
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run params-to-git`, serves it under `/params-to-git/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/params-to-git/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Amazon ECS is [massdriver-params-to-git-ecs](../massdriver-params-to-git-ecs). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
+The same automation on Amazon ECS is [massdriver-params-to-git-ecs](../massdriver-params-to-git-ecs), and on Google Cloud Run [massdriver-params-to-git-cloudrun](../massdriver-params-to-git-cloudrun). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
 
 ## Secrets
 

@@ -4,7 +4,7 @@ Runs [upgrade-train](../../automations/upgrade-train) on a Kubernetes cluster. M
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run upgrade-train`, serves it under `/upgrade-train/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/upgrade-train/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Amazon ECS is [massdriver-upgrade-train-ecs](../massdriver-upgrade-train-ecs). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
+The same automation on Amazon ECS is [massdriver-upgrade-train-ecs](../massdriver-upgrade-train-ecs), and on Google Cloud Run [massdriver-upgrade-train-cloudrun](../massdriver-upgrade-train-cloudrun). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
 
 ## Secrets
 

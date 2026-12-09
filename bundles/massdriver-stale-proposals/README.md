@@ -4,7 +4,7 @@ Runs [stale-proposals](../../automations/stale-proposals) on a Kubernetes cluste
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run stale-proposals`, serves it under `/stale-proposals/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/stale-proposals/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Amazon ECS is [massdriver-stale-proposals-ecs](../massdriver-stale-proposals-ecs). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
+The same automation on Amazon ECS is [massdriver-stale-proposals-ecs](../massdriver-stale-proposals-ecs), and on Google Cloud Run [massdriver-stale-proposals-cloudrun](../massdriver-stale-proposals-cloudrun). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
 
 ## Secrets
 

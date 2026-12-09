@@ -1,6 +1,7 @@
 """Writes one Massdriver bundle for each automation and platform under bundles/: massdriver-<automation> for
-Kubernetes and massdriver-<automation>-ecs for Amazon ECS. Each bundle's src/ is the platform's files from
-bundles/_shared/<platform>/ and the automation's file from bundles/_shared/automations/.
+Kubernetes, massdriver-<automation>-ecs for Amazon ECS, and massdriver-<automation>-cloudrun for Google Cloud Run.
+Each bundle's src/ is the platform's files from bundles/_shared/<platform>/ and the automation's file from
+bundles/_shared/automations/.
 
     python3 scripts/bundles.py
 
@@ -124,7 +125,8 @@ DEPLOY_ACTIONS = [("instance:deploy", "Deploy instances"), ("instance:decommissi
 TAG = {"ui:field": "tagInput"}
 
 
-def automations(k8s):
+def automations(platform):
+    k8s = platform == "kubernetes"
     out = {}
 
     # ---------------------------------------------------------------- audit-archiver
@@ -145,7 +147,7 @@ def automations(k8s):
                     "sink that is on.",
         config=obj("Sinks", {
             "s3": sink("S3", "S3 or an S3-compatible store. Credentials come from the AWS secrets"
-                       + ("." if k8s else ", or the task role when they are empty."), {
+                       + (", or the task role when they are empty." if platform == "ecs" else "."), {
                 "bucket": s("Bucket", examples=["acme-massdriver-audit"]),
                 "region": s("Region", "The region of the bucket. Use `auto` for Cloudflare R2.",
                             examples=["us-east-1"]),
@@ -783,9 +785,25 @@ def automations(k8s):
     )
 
     # ---------------------------------------------------------------- stash-sync
-    aws_creds = ("The `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets hold the AWS keys for CloudWatch."
-                 if k8s else "CloudWatch metrics use a task role that can read metrics and alarms, unless "
-                 "the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets are set.")
+    aws_creds = {
+        "kubernetes": "The `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets hold the AWS keys for CloudWatch.",
+        "ecs": "CloudWatch metrics use a task role that can read metrics and alarms, unless the `AWS_ACCESS_KEY_ID` "
+               "and `AWS_SECRET_ACCESS_KEY` secrets are set.",
+        "cloudrun": "Prometheus metrics with no `prometheus.url` query the project's Cloud Monitoring in PromQL, "
+                    "through a Managed Prometheus frontend beside the automation. CloudWatch metrics need the "
+                    "`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets, because Cloud Run has no AWS role.",
+    }[platform]
+    stash_default = (
+        "interval: 60s\nmetrics:\n  - resource_type: gcp-postgres\n"
+        "    cloud_id: '\"\\(.payload.project_id):\\(.payload.instance_name)\"'\n    key: md/v1/health\n"
+        "    field: state\n    prometheus:\n      query: min(cloudsql_googleapis_com:database_up{monitored_resource="
+        "\"cloudsql_database\",database_id=\"{{cloud_id}}\"})\n"
+        "    text: [{below: 1, text: down}, {text: healthy}]\n"
+        if platform == "cloudrun" else
+        "interval: 60s\nmetrics:\n  - resource_type: aws-rds-postgres\n"
+        "    cloud_id: .payload.arn | split(\":\") | last\n    key: md/v1/health\n    field: state\n"
+        "    cloudwatch: {alarm: \"{{cloud_id}}-cpu\"}\n"
+        "    text: [{below: 1, text: healthy}, {below: 2, text: no data}, {text: down}]\n")
     out["stash-sync"] = dict(
         title="Stash sync",
         description="Copies CloudWatch and Prometheus metrics into Massdriver stash entries on an interval, so "
@@ -794,10 +812,7 @@ def automations(k8s):
         config=s("Settings (YAML)", f"The YAML config of stash-sync. See the [stash-sync README]"
                  f"({README.format('stash-sync')}). Set `prometheus.token_env: PROMETHEUS_TOKEN` or "
                  "`prometheus.password_env: PROMETHEUS_PASSWORD` to use the Prometheus secrets.",
-                 default="interval: 60s\nmetrics:\n  - resource_type: aws-rds-postgres\n"
-                         "    cloud_id: .payload.arn | split(\":\") | last\n    key: md/v1/health\n    field: state\n"
-                         "    cloudwatch: {alarm: \"{{cloud_id}}-cpu\"}\n"
-                         "    text: [{below: 1, text: healthy}, {below: 2, text: no data}, {text: down}]\n"),
+                 default=stash_default),
         extra={},
         ui=None,
         config_ui={"ui:widget": "textarea", "ui:options": {"rows": 16}},
@@ -1095,8 +1110,8 @@ OTEL = obj("Tracing", {"endpoint": s(
     "`OTEL_EXPORTER_OTLP_HEADERS` secret when the endpoint needs credentials.")
 
 
-def ingress(k8s, name):
-    if k8s:
+def ingress(platform, name):
+    if platform == "kubernetes":
         return obj("Ingress", {
             "host": s("Host", f"Where the automation is served, such as `{name}.automations.acme.com`. Point it at "
                       f"the ingress controller. Massdriver sends events to `https://<host>/{name}/hooks/massdriver`.",
@@ -1107,6 +1122,12 @@ def ingress(k8s, name):
             "tls_secret_name": s("TLS secret", "A Secret in the namespace with a certificate for the host. Ignored "
                                  "when a ClusterIssuer is set."),
         }, required=["host"])
+    if platform == "cloudrun":
+        return obj("Ingress", {
+            "host": s("Host", "A domain that you route to the service, through a load balancer or a Cloud Run domain "
+                      "mapping. Empty uses the service's `run.app` URL. Massdriver sends events to "
+                      f"`https://<host>/{name}/hooks/massdriver`.", pattern=HOST, message=HOST_MESSAGE),
+        })
     return obj("Ingress", {
         "host": s("Host", f"Where the automation is served. Empty uses `{name}.<domain of the cluster's hosted "
                   "zone>`. The load balancer's HTTPS listener needs a certificate for it. Massdriver sends events "
@@ -1135,25 +1156,38 @@ def presets(props):
             for env, days in (("Development", 7), ("Production", 365))]
 
 
-def bundle_name(name, k8s):
-    return f"massdriver-{name}" if k8s else f"massdriver-{name}-ecs"
+PLATFORMS = ["kubernetes", "ecs", "cloudrun"]
+RUNS_ON = {"kubernetes": "a Kubernetes cluster", "ecs": "Amazon ECS with Fargate", "cloudrun": "Google Cloud Run"}
+TITLE = {"kubernetes": "Kubernetes", "ecs": "Amazon ECS", "cloudrun": "Google Cloud Run"}
+ANCHOR = {"kubernetes": "kubernetes", "ecs": "amazon-ecs", "cloudrun": "google-cloud-run"}
+
+REGION = s("Region", "The Google Cloud region of the service and its buckets.", default="us-central1",
+           pattern=r"^[a-z]+-[a-z]+[0-9]+$", message={"pattern": "Must be a region, such as us-central1."},
+           **{"$md.immutable": True})
 
 
-def manifest(name, a, k8s):
-    bname = bundle_name(name, k8s)
-    platform = "a Kubernetes cluster" if k8s else "Amazon ECS with Fargate"
-    props = {"image": image(name), "ingress": ingress(k8s, name)}
-    if not k8s:
+def bundle_name(name, platform):
+    return f"massdriver-{name}" if platform == "kubernetes" else f"massdriver-{name}-{platform}"
+
+
+def manifest(name, a, platform):
+    bname = bundle_name(name, platform)
+    props = {"image": image(name)}
+    if platform == "cloudrun":
+        props["region"] = REGION
+    props["ingress"] = ingress(platform, name)
+    if platform == "ecs":
         props["logs"] = LOGS
         props["desired_count"] = DESIRED_COUNT
     props["config"] = a["config"] if a["config"]["type"] != "object" else {**a["config"], "title": "Settings"}
     props.update(a["extra"])
     props["otel"] = OTEL
-    required = [k for k in props if k not in ("otel", "scripts", "desired_count")]
+    optional = ("otel", "scripts", "desired_count") + (("ingress",) if platform == "cloudrun" else ())
+    required = [k for k in props if k not in optional]
 
     ui = {"ui:order": list(props) + ["*"], "image": {"ui:order": ["repository", "tag"]},
           "ingress": {"ui:order": list(props["ingress"]["properties"])}}
-    if not k8s:
+    if platform == "ecs":
         ui["logs"] = {"ui:order": ["retention_days"]}
     if a.get("ui"):
         ui["config"] = a["ui"]
@@ -1164,18 +1198,21 @@ def manifest(name, a, k8s):
     if "attributes" in a["extra"]:
         ui["attributes"] = {"ui:options": {"addButtonText": "Add attribute"}}
 
-    deps = ({"kubernetes_cluster": {"resource_type": "massdriver-kubernetes-cluster", "required": True}} if k8s else
-            {"aws_authentication": {"resource_type": "aws-iam-role", "required": True},
-             "ecs_cluster": {"resource_type": "aws-ecs-cluster", "required": True}})
+    deps = {
+        "kubernetes": {"kubernetes_cluster": {"resource_type": "massdriver-kubernetes-cluster", "required": True}},
+        "ecs": {"aws_authentication": {"resource_type": "aws-iam-role", "required": True},
+                "ecs_cluster": {"resource_type": "aws-ecs-cluster", "required": True}},
+        "cloudrun": {"gcp_authentication": {"resource_type": "gcp-service-account", "required": True}},
+    }[platform]
     deps["service_account"] = {"resource_type": "massdriver-service-account", "required": True}
 
     secrets = {k: secret_def(name, k) for k in SECRETS.get(name, []) + ["OTEL_EXPORTER_OTLP_HEADERS"]}
     params = {"required": required, "properties": props}
-    if not k8s:
+    if platform == "ecs":
         params = {"examples": presets(props), **params}
     m = {
         "name": bname,
-        "description": f"{a['description']} Runs on {platform}, with an event destination that sends it only the "
+        "description": f"{a['description']} Runs on {RUNS_ON[platform]}, with an event destination that sends it only the "
                        "events it uses.",
         "source_url": f"https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/{bname}",
         "version": "0.1.0",
@@ -1189,23 +1226,24 @@ def manifest(name, a, k8s):
     return m
 
 
-def readme(name, a, k8s):
-    bname = bundle_name(name, k8s)
-    other = bundle_name(name, not k8s)
-    platform = "a Kubernetes cluster" if k8s else "Amazon ECS with Fargate"
+def readme(name, a, platform):
+    bname = bundle_name(name, platform)
+    others = [p for p in PLATFORMS if p != platform]
+    host = ("the service's `run.app` URL, or of **Ingress > Host** when it is set" if platform == "cloudrun"
+            else "**Ingress > Host**")
     lines = [
         f"# {bname}",
         "",
-        f"Runs [{name}](../../automations/{name}) on {platform}. {a['description']}",
+        f"Runs [{name}](../../automations/{name}) on {RUNS_ON[platform]}. {a['description']}",
         "",
         f"The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run {name}`, serves "
-        f"it under `/{name}/` of **Ingress > Host**, and creates a Massdriver event destination to "
+        f"it under `/{name}/` of {host}, and creates a Massdriver event destination to "
         f"`https://<host>/{name}/hooks/massdriver` with only the events the automation uses. **Settings** has the "
         f"keys of the automation's section of the config file.",
         "",
-        f"The same automation on {'Amazon ECS' if k8s else 'Kubernetes'} is [{other}](../{other}). See "
-        f"[{'Kubernetes' if k8s else 'Amazon ECS'}](../README.md#{'kubernetes' if k8s else 'amazon-ecs'}) for what the "
-        "bundle creates and needs.",
+        f"The same automation on {TITLE[others[0]]} is [{bundle_name(name, others[0])}](../{bundle_name(name, others[0])}), "
+        f"and on {TITLE[others[1]]} [{bundle_name(name, others[1])}](../{bundle_name(name, others[1])}). See "
+        f"[{TITLE[platform]}](../README.md#{ANCHOR[platform]}) for what the bundle creates and needs.",
     ]
     if name in WEBSITE:
         lines += ["", f"It produces a `website` resource with the URL to open: {WEBSITE[name].lower()} The type is an "
@@ -1219,12 +1257,12 @@ def readme(name, a, k8s):
     return "\n".join(lines) + "\n"
 
 
-def write_bundle(name, a, k8s):
-    bname = bundle_name(name, k8s)
+def write_bundle(name, a, platform):
+    k8s = platform == "kubernetes"
+    bname = bundle_name(name, platform)
     root = os.path.join(REPO, "bundles", bname)
     src = os.path.join(root, "src")
     os.makedirs(src, exist_ok=True)
-    platform = "kubernetes" if k8s else "ecs"
     keep = {"_massdriver_variables.tf"}
     wanted = set()
     for f in sorted(os.listdir(os.path.join(REPO, "bundles", "_shared", platform))):
@@ -1243,9 +1281,9 @@ def write_bundle(name, a, k8s):
         if f.endswith(".tf") and f not in wanted | keep:
             os.remove(os.path.join(src, f))
     with open(os.path.join(root, "massdriver.yaml"), "w") as f:
-        f.write(yaml.dump(manifest(name, a, k8s), Dumper=Dumper, sort_keys=False, width=116, allow_unicode=True))
+        f.write(yaml.dump(manifest(name, a, platform), Dumper=Dumper, sort_keys=False, width=116, allow_unicode=True))
     with open(os.path.join(root, "README.md"), "w") as f:
-        f.write(readme(name, a, k8s))
+        f.write(readme(name, a, platform))
     guide = os.path.join(REPO, "bundles", "_shared", "operator", platform, f"{name}.md")
     if os.path.exists(guide):
         shutil.copyfile(guide, os.path.join(root, "operator.md"))
@@ -1268,6 +1306,6 @@ Dumper.add_representer(str, str_rep)
 
 
 if __name__ == "__main__":
-    for k8s in (True, False):
-        for name, a in automations(k8s).items():
-            write_bundle(name, a, k8s)
+    for platform in PLATFORMS:
+        for name, a in automations(platform).items():
+            write_bundle(name, a, platform)

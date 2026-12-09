@@ -4,7 +4,7 @@ Runs [freeze-guard](../../automations/freeze-guard) on Amazon ECS with Fargate. 
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run freeze-guard`, serves it under `/freeze-guard/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/freeze-guard/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-freeze-guard](../massdriver-freeze-guard). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-freeze-guard](../massdriver-freeze-guard), and on Google Cloud Run [massdriver-freeze-guard-cloudrun](../massdriver-freeze-guard-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 

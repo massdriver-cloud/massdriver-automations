@@ -4,7 +4,7 @@ Runs [github-deployments](../../automations/github-deployments) on Amazon ECS wi
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run github-deployments`, serves it under `/github-deployments/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/github-deployments/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-github-deployments](../massdriver-github-deployments). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-github-deployments](../massdriver-github-deployments), and on Google Cloud Run [massdriver-github-deployments-cloudrun](../massdriver-github-deployments-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 
