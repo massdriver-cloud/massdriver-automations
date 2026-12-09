@@ -34,8 +34,6 @@ var (
 	groupMembersQuery string
 	//go:embed queries/environment_owners.graphql
 	environmentActionsQuery string
-	//go:embed queries/project_environments.graphql
-	projectEnvironmentsQuery string
 )
 
 const (
@@ -202,7 +200,6 @@ type API interface {
 	StashEntries(ctx context.Context, scopes []Scope, keys []string) ([]StashValue, error)
 	// Instances lists instances: every one, or those of an environment, a project, or a bundle.
 	Instances(ctx context.Context, f InstanceFilter) ([]InstanceRef, error)
-	ProjectEnvironments(ctx context.Context, project string) ([]string, error)
 	CompareEnvironments(ctx context.Context, source, target string) ([]InstanceComparison, error)
 	Groups(ctx context.Context) ([]Group, error)
 	GroupMembers(ctx context.Context, group string) ([]string, error)
@@ -391,29 +388,6 @@ func (a *GraphQLAPI) Instances(ctx context.Context, f InstanceFilter) ([]Instanc
 		err := a.Client.Do(ctx, instancesQuery, a.vars(map[string]any{"filter": filter, "cursor": cursor}), &out)
 		return out.Instances, err
 	}, nil)
-}
-
-// ProjectEnvironments lists the IDs of a project's environments.
-func (a *GraphQLAPI) ProjectEnvironments(ctx context.Context, project string) ([]string, error) {
-	envs, err := pages[struct {
-		ID string `json:"id"`
-	}](ctx, func(cursor map[string]any) (*page, error) {
-		var out struct {
-			Project *struct {
-				Environments *page `json:"environments"`
-			} `json:"project"`
-		}
-		err := a.Client.Do(ctx, projectEnvironmentsQuery, a.vars(map[string]any{"id": project, "cursor": cursor}), &out)
-		if err != nil || out.Project == nil {
-			return nil, err
-		}
-		return out.Project.Environments, nil
-	}, nil)
-	ids := make([]string, len(envs))
-	for i, e := range envs {
-		ids[i] = e.ID
-	}
-	return ids, err
 }
 
 // CompareEnvironments compares the instances of two environments.
