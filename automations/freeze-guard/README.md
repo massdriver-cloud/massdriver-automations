@@ -176,7 +176,7 @@ curl -X POST -H "Authorization: Bearer $FREEZE_ADMIN_TOKEN" \
 | `401` | Wrong token. |
 | `404` | Unknown window. |
 | `409` | The window is not active. |
-| `500` | Saving the state file failed. |
+| `500` | Saving the state file failed. The window is not lifted, and the policies stay. |
 
 Anyone with the token can lift a freeze. Keep it with the people who can approve an emergency change.
 
