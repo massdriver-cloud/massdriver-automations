@@ -4,7 +4,7 @@ Runs [bundle-scanner](../../automations/bundle-scanner) on Amazon ECS with Farga
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run bundle-scanner`, serves it under `/bundle-scanner/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/bundle-scanner/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-bundle-scanner](../massdriver-bundle-scanner). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-bundle-scanner](../massdriver-bundle-scanner), and on Google Cloud Run [massdriver-bundle-scanner-cloudrun](../massdriver-bundle-scanner-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 

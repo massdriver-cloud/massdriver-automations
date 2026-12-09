@@ -4,7 +4,7 @@ Runs [leaderboard](../../automations/leaderboard) on a Kubernetes cluster. Ranks
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run leaderboard`, serves it under `/leaderboard/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/leaderboard/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Amazon ECS is [massdriver-leaderboard-ecs](../massdriver-leaderboard-ecs). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
+The same automation on Amazon ECS is [massdriver-leaderboard-ecs](../massdriver-leaderboard-ecs), and on Google Cloud Run [massdriver-leaderboard-cloudrun](../massdriver-leaderboard-cloudrun). See [Kubernetes](../README.md#kubernetes) for what the bundle creates and needs.
 
 ## Secrets
 

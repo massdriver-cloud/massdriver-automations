@@ -4,7 +4,7 @@ Runs [pr-sync](../../automations/pr-sync) on Amazon ECS with Fargate. Writes the
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run pr-sync`, serves it under `/pr-sync/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/pr-sync/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-pr-sync](../massdriver-pr-sync). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-pr-sync](../massdriver-pr-sync), and on Google Cloud Run [massdriver-pr-sync-cloudrun](../massdriver-pr-sync-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 

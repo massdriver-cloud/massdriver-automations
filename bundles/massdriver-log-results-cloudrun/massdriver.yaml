@@ -1,0 +1,130 @@
+name: massdriver-log-results-cloudrun
+description: Reads the logs of each finished deployment with the rules in its settings, and writes what they find, such
+  as plan changes, Helm releases, and Checkov findings, to the deployment's stash as Deployment metadata. Runs on Google
+  Cloud Run, with an event destination that sends it only the events it uses.
+source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-log-results-cloudrun
+version: 0.1.0
+steps:
+- path: src
+  provisioner: opentofu:1.10
+params:
+  required:
+  - image
+  - region
+  - config
+  - attributes
+  properties:
+    image:
+      type: object
+      title: Image
+      required:
+      - repository
+      - tag
+      properties:
+        repository:
+          type: string
+          title: Repository
+          description: The automations image. bundle-scanner adds `-scanner` to the tag, and router adds `-scripts` when
+            it runs commands.
+          default: ghcr.io/massdriver-cloud/massdriver-automations
+        tag:
+          type: string
+          title: Tag
+          description: The image tag, such as `0.4.0`. Pin a version so that a redeploy runs the same code. A deploy of
+            a tag that moves, such as `latest` or `0.4`, restarts the automation on the image the tag names then.
+          default: '0.4'
+          pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$
+          message:
+            pattern: Must be a valid image tag.
+    region:
+      type: string
+      title: Region
+      description: The Google Cloud region of the service and its buckets.
+      default: us-central1
+      pattern: ^[a-z]+-[a-z]+[0-9]+$
+      message:
+        pattern: Must be a region, such as us-central1.
+      $md.immutable: true
+    ingress:
+      type: object
+      title: Ingress
+      properties:
+        host:
+          type: string
+          title: Host
+          description: A domain that you route to the service, through a load balancer or a Cloud Run domain mapping.
+            Empty uses the service's `run.app` URL. Massdriver sends events to `https://<host>/log-results/hooks/massdriver`.
+          pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
+          message:
+            pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.
+    config:
+      type: string
+      title: Settings (YAML)
+      description: The YAML config of log-results. See the [log-results README](https://github.com/massdriver-cloud/massdriver-automations/tree/main/automations/log-results)
+        for the rules and examples for OpenTofu, Terraform, Helm, and Bicep.
+      default: |
+        rules:
+          - name: opentofu-changes
+            detect: (OpenTofu|Terraform) has been successfully initialized
+            patterns:
+              - 'Plan: (?P<add>\d+) to add, (?P<change>\d+) to change, (?P<destroy>\d+) to destroy'
+              - (?P<no_changes>No changes\.)
+            key: changes/src
+            label: OpenTofu changes
+            value: '{tool: "opentofu", add: (.add // 0), change: (.change // 0), destroy: (.destroy // 0)}'
+    attributes:
+      type: object
+      title: Event attributes
+      description: Attribute values that an event's entity must have, such as `md-environment` = `prod`. Empty sends events
+        of any attributes.
+      default: {}
+      additionalProperties:
+        type: string
+    otel:
+      type: object
+      title: Tracing
+      description: Sends OpenTelemetry traces to an OTLP endpoint. Set the `OTEL_EXPORTER_OTLP_HEADERS` secret when the
+        endpoint needs credentials.
+      properties:
+        endpoint:
+          type: string
+          title: OTLP endpoint
+          description: The OTLP/HTTP base URL of a collector, such as `http://otel-collector.observability:4318`. Empty
+            turns tracing off.
+dependencies:
+  gcp_authentication:
+    resource_type: gcp-service-account
+    required: true
+  service_account:
+    resource_type: massdriver-service-account
+    required: true
+resources: {}
+app:
+  secrets:
+    OTEL_EXPORTER_OTLP_HEADERS:
+      title: OTLP headers
+      description: Headers for the OTLP endpoint, as `key=value` pairs separated by commas, such as `authorization=Bearer
+        abc123`.
+ui:
+  ui:order:
+  - image
+  - region
+  - ingress
+  - config
+  - attributes
+  - otel
+  - '*'
+  image:
+    ui:order:
+    - repository
+    - tag
+  ingress:
+    ui:order:
+    - host
+  config:
+    ui:widget: textarea
+    ui:options:
+      rows: 16
+  attributes:
+    ui:options:
+      addButtonText: Add attribute

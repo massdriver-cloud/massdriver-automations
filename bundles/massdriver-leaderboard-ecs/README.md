@@ -4,7 +4,7 @@ Runs [leaderboard](../../automations/leaderboard) on Amazon ECS with Fargate. Ra
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run leaderboard`, serves it under `/leaderboard/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/leaderboard/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-leaderboard](../massdriver-leaderboard). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-leaderboard](../massdriver-leaderboard), and on Google Cloud Run [massdriver-leaderboard-cloudrun](../massdriver-leaderboard-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 

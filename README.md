@@ -28,8 +28,8 @@ groups, and more. An [event destination](https://docs.massdriver.cloud/platform-
 posts those events to an HTTP endpoint, signed with [Standard Webhooks](https://www.standardwebhooks.com).
 
 This repository is a set of automations that receive those events and act on them. They ship as one image. One
-process runs any set of them from one config file, each under its own path, and two Massdriver bundles run each one
-on Kubernetes or Amazon ECS.
+process runs any set of them from one config file, each under its own path, and three Massdriver bundles run each
+one on Kubernetes, Amazon ECS, or Google Cloud Run.
 
 ```mermaid
 flowchart LR
@@ -180,10 +180,10 @@ build provenance attestation. See [SECURITY.md](SECURITY.md) to verify one.
 
 ## Deploy
 
-Each automation has two Massdriver bundles: `massdriver-<automation>` for Kubernetes and
-`massdriver-<automation>-ecs` for Amazon ECS with Fargate. Each one runs the automation and creates the event
-destination that sends it only the events it uses. The status page and the cost dashboard also produce a `website`
-resource with the URL to open. See [bundles](bundles) for the list and what each platform needs.
+Each automation has three Massdriver bundles: `massdriver-<automation>` for Kubernetes,
+`massdriver-<automation>-ecs` for Amazon ECS with Fargate, and `massdriver-<automation>-cloudrun` for Google Cloud
+Run. Each one runs the automation and creates the event destination that sends it only the events it uses. The status
+page and the cost dashboard also produce a `website` resource with the URL to open. See [bundles](bundles) for the list and what each platform needs.
 
 The bundles depend on and produce these resource types. Publish the ones your bundles use to your organization
 before you publish a bundle:
@@ -194,6 +194,7 @@ before you publish a bundle:
 | `massdriver-kubernetes-cluster` | Kubernetes bundles | Official, in [massdriver-resource-types](https://github.com/massdriver-cloud/massdriver-resource-types) |
 | `aws-iam-role` | `-ecs` bundles | The AWS credential type in [massdriver-catalog](https://github.com/massdriver-cloud/massdriver-catalog/tree/main/platforms/aws), or your own |
 | `aws-ecs-cluster` | `-ecs` bundles | Example in this repo: [examples/resource-types/aws-ecs-cluster](examples/resource-types/aws-ecs-cluster) |
+| `gcp-service-account` | `-cloudrun` bundles | The GCP credential type in [massdriver-catalog](https://github.com/massdriver-cloud/massdriver-catalog/tree/main/platforms/gcp), or your own |
 | `website` | statuspage and cost-explorer bundles | Example in this repo: [examples/resource-types/website](examples/resource-types/website) |
 
 The official types:

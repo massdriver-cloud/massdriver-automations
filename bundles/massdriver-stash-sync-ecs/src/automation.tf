@@ -24,6 +24,11 @@ locals {
     attributes      = {}
     condition       = "false"
     cloudwatch_read = local.uses_cloudwatch && !local.aws_keys
+    # On Cloud Run, Prometheus metrics without a URL query the project's Cloud Monitoring.
+    prometheus_metrics = local.mode == "sync" && (
+      anytrue([for m in try(coalesce(local.config.metrics), []) : try(m.prometheus, null) != null])
+    )
+    prometheus_url = try(trimsuffix(coalesce(local.config.prometheus.url), "/"), "")
   }
 }
 

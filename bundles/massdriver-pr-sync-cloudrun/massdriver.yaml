@@ -1,0 +1,201 @@
+name: massdriver-pr-sync-cloudrun
+description: Writes the pull requests of a project's GitHub repositories to a JSON entry in the project's stash on an
+  interval, so a note on the project lists their review, check, and merge state. Set the `GITHUB_TOKEN` secret. Runs on
+  Google Cloud Run, with an event destination that sends it only the events it uses.
+source_url: https://github.com/massdriver-cloud/massdriver-automations/tree/main/bundles/massdriver-pr-sync-cloudrun
+version: 0.1.0
+steps:
+- path: src
+  provisioner: opentofu:1.10
+params:
+  required:
+  - image
+  - region
+  - config
+  properties:
+    image:
+      type: object
+      title: Image
+      required:
+      - repository
+      - tag
+      properties:
+        repository:
+          type: string
+          title: Repository
+          description: The automations image. bundle-scanner adds `-scanner` to the tag, and router adds `-scripts` when
+            it runs commands.
+          default: ghcr.io/massdriver-cloud/massdriver-automations
+        tag:
+          type: string
+          title: Tag
+          description: The image tag, such as `0.4.0`. Pin a version so that a redeploy runs the same code. A deploy of
+            a tag that moves, such as `latest` or `0.4`, restarts the automation on the image the tag names then.
+          default: '0.4'
+          pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$
+          message:
+            pattern: Must be a valid image tag.
+    region:
+      type: string
+      title: Region
+      description: The Google Cloud region of the service and its buckets.
+      default: us-central1
+      pattern: ^[a-z]+-[a-z]+[0-9]+$
+      message:
+        pattern: Must be a region, such as us-central1.
+      $md.immutable: true
+    ingress:
+      type: object
+      title: Ingress
+      properties:
+        host:
+          type: string
+          title: Host
+          description: A domain that you route to the service, through a load balancer or a Cloud Run domain mapping.
+            Empty uses the service's `run.app` URL. Massdriver sends events to `https://<host>/pr-sync/hooks/massdriver`.
+          pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
+          message:
+            pattern: Must be a lowercase DNS name, such as drift.automations.acme.com.
+    config:
+      type: object
+      title: Settings
+      required:
+      - projects
+      properties:
+        projects:
+          type: array
+          title: Projects
+          items:
+            type: object
+            title: Project
+            required:
+            - project
+            - repos
+            properties:
+              project:
+                type: string
+                title: Project
+                description: The project whose stash gets the entry.
+                $md.list:
+                  resource: project
+              repos:
+                type: array
+                title: Repositories
+                description: GitHub repositories, as `owner/name`.
+                items:
+                  type: string
+                  title: Repository
+                  pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
+                  message:
+                    pattern: Must be owner/name, such as acme/api.
+                minItems: 1
+          minItems: 1
+        interval:
+          type: string
+          title: Interval
+          description: How often to read GitHub. At least 30s.
+          default: 2m
+          pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+          message:
+            pattern: Must be a duration, such as 90s, 10m, or 1h30m.
+        merged_window:
+          type: string
+          title: Merged window
+          description: How long a merged pull request stays in the list. `0s` lists only open pull requests.
+          default: 24h
+          pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+          message:
+            pattern: Must be a duration, such as 90s, 10m, or 1h30m.
+        max_prs:
+          type: integer
+          title: Most pull requests
+          description: The most pull requests in one project's entry.
+          default: 20
+          minimum: 1
+          maximum: 50
+        key:
+          type: string
+          title: Stash key
+          description: The key in each project's stash.
+          default: github/prs
+          pattern: ^[A-Za-z0-9_./-]{1,255}$
+          message:
+            pattern: Must be letters, digits, and the characters _ . / -.
+        label:
+          type: string
+          title: Label
+          description: The entry's name in the Massdriver UI.
+          default: Pull requests
+        github:
+          type: object
+          title: GitHub
+          properties:
+            graphql_url:
+              type: string
+              title: GraphQL URL
+              description: 'For GitHub Enterprise Server: `https://<host>/api/graphql`.'
+              default: https://api.github.com/graphql
+              pattern: ^https?://[^\s]+$
+              message:
+                pattern: Must be a URL.
+    otel:
+      type: object
+      title: Tracing
+      description: Sends OpenTelemetry traces to an OTLP endpoint. Set the `OTEL_EXPORTER_OTLP_HEADERS` secret when the
+        endpoint needs credentials.
+      properties:
+        endpoint:
+          type: string
+          title: OTLP endpoint
+          description: The OTLP/HTTP base URL of a collector, such as `http://otel-collector.observability:4318`. Empty
+            turns tracing off.
+dependencies:
+  gcp_authentication:
+    resource_type: gcp-service-account
+    required: true
+  service_account:
+    resource_type: massdriver-service-account
+    required: true
+resources: {}
+app:
+  secrets:
+    GITHUB_TOKEN:
+      title: GitHub token
+      description: Needs `Pull requests`, `Commit statuses`, and `Contents` read, or the `repo` scope for private repositories.
+    OTEL_EXPORTER_OTLP_HEADERS:
+      title: OTLP headers
+      description: Headers for the OTLP endpoint, as `key=value` pairs separated by commas, such as `authorization=Bearer
+        abc123`.
+ui:
+  ui:order:
+  - image
+  - region
+  - ingress
+  - config
+  - otel
+  - '*'
+  image:
+    ui:order:
+    - repository
+    - tag
+  ingress:
+    ui:order:
+    - host
+  config:
+    ui:order:
+    - projects
+    - interval
+    - merged_window
+    - max_prs
+    - key
+    - label
+    - github
+    projects:
+      ui:options:
+        itemTitle: '{{project}}'
+      items:
+        ui:order:
+        - project
+        - repos
+        repos:
+          ui:field: tagInput

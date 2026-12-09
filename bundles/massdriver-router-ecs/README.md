@@ -4,7 +4,7 @@ Runs [router](../../automations/router) on Amazon ECS with Fargate. Runs HTTP re
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run router`, serves it under `/router/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/router/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-router](../massdriver-router). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-router](../massdriver-router), and on Google Cloud Run [massdriver-router-cloudrun](../massdriver-router-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 ## Secrets
 

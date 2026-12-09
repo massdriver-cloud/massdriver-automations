@@ -4,4 +4,4 @@ Runs [autodeploy-downstream](../../automations/autodeploy-downstream) on Amazon 
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run autodeploy-downstream`, serves it under `/autodeploy-downstream/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/autodeploy-downstream/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-autodeploy-downstream](../massdriver-autodeploy-downstream). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-autodeploy-downstream](../massdriver-autodeploy-downstream), and on Google Cloud Run [massdriver-autodeploy-downstream-cloudrun](../massdriver-autodeploy-downstream-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.

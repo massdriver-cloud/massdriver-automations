@@ -4,6 +4,6 @@ Runs [statuspage](../../automations/statuspage) on Amazon ECS with Fargate. Serv
 
 The bundle runs one replica of `ghcr.io/massdriver-cloud/massdriver-automations:<tag> run statuspage`, serves it under `/statuspage/` of **Ingress > Host**, and creates a Massdriver event destination to `https://<host>/statuspage/hooks/massdriver` with only the events the automation uses. **Settings** has the keys of the automation's section of the config file.
 
-The same automation on Kubernetes is [massdriver-statuspage](../massdriver-statuspage). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
+The same automation on Kubernetes is [massdriver-statuspage](../massdriver-statuspage), and on Google Cloud Run [massdriver-statuspage-cloudrun](../massdriver-statuspage-cloudrun). See [Amazon ECS](../README.md#amazon-ecs) for what the bundle creates and needs.
 
 It produces a `website` resource with the URL to open: the status page. The type is an example in [examples/resource-types/website](../../examples/resource-types/website). Publish it to your organization before you publish the bundle.
