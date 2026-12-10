@@ -68,6 +68,7 @@ gcloud run services describe $SERVICE --project $PROJECT --region $REGION --form
 ```
 
 - **`Image '...' not found`:** the image tag `{{params.image.tag}}` doesn't exist. Pick a published tag and deploy.
+- **`Mixing ghcr.io container images with images from other registries`:** with the frontend, the automation's image comes through the Artifact Registry repository `<service>-ghcr`, which proxies ghcr.io. An **Image > Repository** on ghcr.io is rewritten to it; an image on another registry is not, and Cloud Run refuses that mix only for ghcr.io.
 - **The `prometheus` container fails its startup probe:** read its log with `AND labels.container_name=prometheus` added to the filter of **Read the logs**.
 - **The log stops right after start with a config error:** an unknown key, a jq query that doesn't parse, or a metric with two sources stops the automation. Fix the setting and deploy.
 - **`The user-provided container failed the configured startup probe checks`:** the automation answers `/healthz` on port 8080 once it is ready. The log says why it isn't.
