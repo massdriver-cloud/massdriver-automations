@@ -2,10 +2,20 @@ locals {
   # https://github.com/GoogleCloudPlatform/prometheus-engine/tree/main/cmd/frontend
   prometheus_image = "gke.gcr.io/prometheus-engine/frontend:v0.20.1-gke.1"
 
+  # Cloud Run refuses a service that mixes ghcr.io images with images from other registries, so with the frontend
+  # beside it the automation's image comes through an Artifact Registry repository that proxies ghcr.io.
+  ghcr_proxied = { for name, a in local.enabled : name => a if a.cloud_monitoring && startswith(a.image, "ghcr.io/") }
+  images = {
+    for name, a in local.enabled : name => contains(keys(local.ghcr_proxied), name) ? (
+      "${var.region}-docker.pkg.dev/${local.project}/${google_artifact_registry_repository.ghcr[name].repository_id}/${trimprefix(a.image, "ghcr.io/")}"
+    ) : a.image
+  }
+
   apis = toset(concat(
     ["run.googleapis.com", "secretmanager.googleapis.com", "iam.googleapis.com"],
     length(local.stateful) > 0 || length(local.sites) > 0 ? ["storage.googleapis.com"] : [],
     anytrue([for a in local.enabled : a.cloud_monitoring]) ? ["monitoring.googleapis.com"] : [],
+    length(local.ghcr_proxied) > 0 ? ["artifactregistry.googleapis.com"] : [],
   ))
 }
 
@@ -35,6 +45,37 @@ resource "google_project_iam_member" "monitoring" {
   member  = google_service_account.main[each.key].member
 }
 
+resource "google_artifact_registry_repository" "ghcr" {
+  for_each = local.ghcr_proxied
+
+  location      = var.region
+  repository_id = "${local.names[each.key]}-ghcr"
+  description   = "ghcr.io images of ${local.name_prefix}"
+  format        = "DOCKER"
+  mode          = "REMOTE_REPOSITORY"
+
+  remote_repository_config {
+    description = "ghcr.io"
+    docker_repository {
+      custom_repository {
+        uri = "https://ghcr.io"
+      }
+    }
+  }
+
+  depends_on = [google_project_service.main]
+}
+
+# Cloud Run pulls images as its service agent.
+resource "google_artifact_registry_repository_iam_member" "ghcr" {
+  for_each = local.ghcr_proxied
+
+  location   = google_artifact_registry_repository.ghcr[each.key].location
+  repository = google_artifact_registry_repository.ghcr[each.key].name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:service-${data.google_project.main.number}@serverless-robot-prod.iam.gserviceaccount.com"
+}
+
 resource "google_cloud_run_v2_service" "main" {
   for_each = local.enabled
 
@@ -60,7 +101,7 @@ resource "google_cloud_run_v2_service" "main" {
 
     containers {
       name       = "automation"
-      image      = each.value.image
+      image      = local.images[each.key]
       args       = ["run", each.key]
       depends_on = each.value.cloud_monitoring ? ["prometheus"] : []
 
@@ -230,6 +271,7 @@ resource "google_cloud_run_v2_service" "main" {
     google_storage_bucket_iam_member.state,
     google_storage_bucket_iam_member.site,
     google_project_iam_member.monitoring,
+    google_artifact_registry_repository_iam_member.ghcr,
   ]
 }
 
