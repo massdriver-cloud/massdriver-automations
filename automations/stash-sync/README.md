@@ -7,7 +7,7 @@ widget keys under `md/v1/` then show on the canvas for everyone who can view the
 |---|---|---|---|
 | `md/v1/health` | instance | JSON `{state, color?}` | A dot on the instance, with `state` as its word, 1 to 64 characters. `color` is `green`, `amber`, `red`, `blue`, `purple`, `gray`, or a hex color such as `#7C3AED`. Without a color, `healthy`, `ok`, and `up` are green; `degraded`, `warning`, and `recovering` are amber; `down`, `failed`, and `error` are red; and other states are gray. |
 | `md/v1/usage` | instance | JSON `{value, max, label?}` | A bar on the instance. |
-| `md/v1/traffic` | instance | JSON `{rps, errors_5m, p95_ms?}` | Traffic on the lines that leave the instance. |
+| `md/v1/traffic` | connection | JSON `{rps, errors_5m, p95_ms?}` | Traffic on one line between two instances. Each line, in each environment, has its own. |
 | `md/v1/banner` | environment | JSON `{message, level?}` | A message across the top of the environment. `level` is `info`, `warning`, or `error`. |
 | `md/v1/links` | environment | JSON `{links: [{label, url}]}` | Up to 8 links in the environment's header. |
 
@@ -42,10 +42,10 @@ flowchart LR
 |---|---|
 | Events in | none. The destination sends nothing; cycles run on `interval` |
 | Steered by | config `mode`, `interval`, `metrics[]` (`resource_type`, `cloud_id`, `stash`, `key`, `field`, `text`), `cloudwatch`, `prometheus`, `simulate`; resource payloads through jq |
-| Massdriver API | `resources` (query), `alphaWidgetCatalog` (query), `alphaSetStashEntry` (mutation) |
+| Massdriver API | `resources` (query, with each resource's `connections`), `instance` (query, simulate mode), `alphaWidgetCatalog` (query), `alphaSetStashEntry` (mutation) |
 | Other APIs | AWS CloudWatch `GetMetricData`, `DescribeAlarms`; Prometheus `POST /api/v1/query` |
 | Stash read | none |
-| Stash written | each `metrics[].key` on the instance that produced the resource, or the project, environment, instance, or deployment from `stash`, with a TTL of three intervals. Simulate mode: `md/v1/health`, `md/v1/usage`, `md/v1/traffic` on instances and `md/v1/banner` on environments |
+| Stash written | each `metrics[].key` on the instance that produced the resource, or the project, environment, instance, deployment, or connections from `stash`, with a TTL of three intervals. Simulate mode: `md/v1/health` and `md/v1/usage` on instances, `md/v1/traffic` on the connections that leave them, and `md/v1/banner` on environments |
 
 ## Example
 
@@ -82,9 +82,10 @@ stash-sync:
         - {below: 2, text: no data, color: gray}
         - {text: down}
 
-    # Traffic on the lines out of each load balancer.
+    # Traffic on every line out of each load balancer.
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: rps
       cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
@@ -92,12 +93,14 @@ stash-sync:
       default: 0         # A minute with no requests has no data point.
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: errors_5m
       cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
       default: 0
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: p95_ms
       cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
@@ -108,7 +111,8 @@ For each metric, and each resource of its type:
 
 1. `cloud_id`, a [jq](https://jqlang.org) query on the resource, finds the name or ARN that the cloud knows it by.
    `{{cloud_id}}` in the query is replaced with it.
-2. `stash` finds whose stash to write. Without it, that is the instance that produced the resource.
+2. `stash` finds whose stash to write. Without it, that is the instance that produced the resource. A query with
+   several results, such as `.connections[]`, writes the same entry to each.
 3. The query runs each cycle, and its number goes in `field` of `key`. Metrics for the same key and stash make one
    JSON value.
 
@@ -204,17 +208,22 @@ The jq queries read the resource as:
     "id": "billing-prod-ledger",
     "environment": {"id": "billing-prod", "project": {"id": "billing"}},
     "component": {"id": "billing-ledger"}
-  }
+  },
+  "connections": ["7f0c2a4e-…", "b81d90c3-…"]
 }
 ```
 
 `payload` is the resource's data, with fields that its type marks sensitive masked. `instance` is null for an
-imported resource. A query's first result is used, and must be a string or a number.
+imported resource. `connections` are the lines that consume the resource, up to 50. A query's first result is
+used, and must be a string or a number; a `stash` query writes to every result.
 
 - A resource whose `cloud_id` or `stash` query has no result is skipped. An imported resource has no instance, so
   the default `stash` skips it.
 - When two resources write the same field of the same entry, such as two databases of one instance, the first one
   listed wins, and the other is logged and skipped.
+
+`md/v1/traffic` belongs on a connection. `stash: {connection: '.connections[]'}` writes the resource's numbers to
+every line that consumes it. Quote the query: `[]` is a list in YAML flow style.
 
 To write to the environment of each resource's instance, such as links in its header:
 
@@ -251,6 +260,9 @@ stash-sync:
 | `simulate.seed` | the clock | A seed for the random values. The same seed writes the same values. |
 | `simulate.roles` | | The environments and instances of the scenario. |
 
+A scenario's traffic for an instance goes on every connection that leaves it. The connections are listed again
+every 5 minutes.
+
 Values move in four ways: a random walk between bounds, bursts of errors, idle stretches with no traffic, and
 slow drift, such as usage that climbs past 80% and then 95%.
 
@@ -268,7 +280,8 @@ of Tendwell Health.
 
 The service account needs:
 
-- `stash:write` on the instances, environments and projects it writes to
+- `stash:write` on the instances, environments and projects it writes to. A connection's stash is checked against
+  the instance the line feeds
 - `resource:view` on the resources of each resource type, and view access to the projects of the instances that
   produced them. Without it, a resource's `instance` is null
 

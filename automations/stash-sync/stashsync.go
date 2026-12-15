@@ -86,13 +86,15 @@ type Sync struct {
 	sim       *simulator
 	now       func() time.Time
 	phase     string
+	// connections are the connections out of each instance that the simulator names, by instance.
+	connections map[string]connectionsAt
 }
 
 // New returns the automation. resources lists the resources of the metrics' resource types. now is the clock, and r
 // drives the simulator: nil seeds it from simulate.seed, or from the clock when the seed is 0.
 func New(cfg *Config, stash Stash, resources Resources, sources map[string]Source, now func() time.Time, r *rand.Rand) *Sync {
 	s := &Sync{cfg: cfg, sources: sources, resources: resources, now: now,
-		publisher: newPublisher(stash, time.Duration(cfg.Interval), now)}
+		publisher: newPublisher(stash, time.Duration(cfg.Interval), now), connections: map[string]connectionsAt{}}
 	if cfg.Mode == ModeSimulate {
 		if r == nil {
 			seed := cfg.Simulate.Seed
@@ -146,7 +148,7 @@ func (s *Sync) Cycle(ctx context.Context) bool {
 			log.Info("scenario phase", "scenario", s.cfg.Simulate.Scenario, "phase", phase)
 			s.phase = phase
 		}
-		entries = simEntries
+		entries = s.onConnections(ctx, simEntries)
 	} else {
 		s.listResources(ctx)
 		rctx, cancel := context.WithTimeout(ctx, budget)

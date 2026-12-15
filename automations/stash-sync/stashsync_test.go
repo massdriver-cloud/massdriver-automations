@@ -612,12 +612,16 @@ func TestConfigExampleWritesEveryWidget(t *testing.T) {
 	if err := automation.LoadConfigFile("config.example.yaml", "stash-sync", &cfg); err != nil {
 		t.Fatal(err)
 	}
+	alb := res("billing-prod-app", map[string]any{
+		"arn": "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/billing-prod-app/0123456789abcdef"})
+	alb.Connections = []string{"app-to-web"}
+	svc := res("billing-prod-claims", map[string]any{"namespace": "billing", "name": "claims"})
+	svc.Connections = []string{"claims-to-app"}
 	api := fakeResources{
 		"aws-rds-postgres@~1": {res("billing-prod-ledger", map[string]any{
 			"arn": "arn:aws:rds:us-east-1:111111111111:db:billing-prod-ledger-pg"})},
-		"aws-alb@~1": {res("billing-prod-app", map[string]any{
-			"arn": "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/billing-prod-app/0123456789abcdef"})},
-		"kubernetes-service": {res("billing-prod-claims", map[string]any{"namespace": "billing", "name": "claims"})},
+		"aws-alb@~1":         {alb},
+		"kubernetes-service": {svc},
 	}
 	groups, err := resolve(t.Context(), &cfg, api)
 	if err != nil {
@@ -629,8 +633,8 @@ func TestConfigExampleWritesEveryWidget(t *testing.T) {
 	}
 	for _, k := range []string{
 		"instance billing-prod-ledger md/v1/usage", "instance billing-prod-ledger md/v1/health",
-		"instance billing-prod-app md/v1/traffic", "instance billing-prod-app md/v1/health",
-		"instance billing-prod-claims md/v1/traffic", "environment billing-prod md/v1/links",
+		"connection app-to-web md/v1/traffic", "instance billing-prod-app md/v1/health",
+		"connection claims-to-app md/v1/traffic", "environment billing-prod md/v1/links",
 	} {
 		if !keys[k] {
 			t.Errorf("missing %s in %v", k, keys)

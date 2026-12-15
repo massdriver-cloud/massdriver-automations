@@ -70,9 +70,10 @@ stash-sync:
         - {below: 2, text: no data, color: gray}
         - {text: down}
 
-    # md/v1/traffic for every load balancer: requests per second, 5xx responses in 5 minutes, and p95 latency.
+    # md/v1/traffic on every line out of each load balancer: requests per second, 5xx responses in 5 minutes, and p95 latency.
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: rps
       cloudwatch: {namespace: AWS/ApplicationELB, metric: RequestCount, stat: Sum, dimensions: {LoadBalancer: "{{cloud_id}}"}}
@@ -82,12 +83,14 @@ stash-sync:
       default: 0
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: errors_5m
       cloudwatch: {namespace: AWS/ApplicationELB, metric: HTTPCode_Target_5XX_Count, stat: Sum, period: 5m, dimensions: {LoadBalancer: "{{cloud_id}}"}}
       default: 0
     - resource_type: aws-alb@~1
       cloud_id: .payload.arn | split(":loadbalancer/") | last
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: p95_ms
       cloudwatch: {namespace: AWS/ApplicationELB, metric: TargetResponseTime, stat: p95, dimensions: {LoadBalancer: "{{cloud_id}}"}}
@@ -108,6 +111,7 @@ stash-sync:
     # md/v1/traffic from Prometheus. The query must return a scalar or one series.
     - resource_type: kubernetes-service
       cloud_id: .payload.name
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: rps
       prometheus:
@@ -115,6 +119,7 @@ stash-sync:
       default: 0
     - resource_type: kubernetes-service
       cloud_id: .payload.name
+      stash: {connection: '.connections[]'}
       key: md/v1/traffic
       field: errors_5m
       prometheus:

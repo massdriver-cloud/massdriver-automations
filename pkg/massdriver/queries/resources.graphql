@@ -21,6 +21,11 @@ query Resources($org: ID!, $filter: ResourcesFilter, $cursor: Cursor) {
           id
         }
       }
+      connections(cursor: {limit: 50}) {
+        items {
+          id
+        }
+      }
     }
   }
 }

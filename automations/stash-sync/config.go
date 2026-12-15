@@ -84,12 +84,14 @@ type Metric struct {
 	format     string
 }
 
-// StashTarget is a jq query on a resource for the entity whose stash a metric writes. At most one key is set.
+// StashTarget is a jq query on a resource for the entity whose stash a metric writes. At most one key is set. A query
+// that returns several IDs, such as `.connections[]`, writes the same entry to each.
 type StashTarget struct {
 	Project     string `yaml:"project"`
 	Environment string `yaml:"environment"`
 	Instance    string `yaml:"instance"`
 	Deployment  string `yaml:"deployment"`
+	Connection  string `yaml:"connection"`
 }
 
 // TextRule turns a number into text for a TEXT entry or a field. The first rule whose `below` is more than the number
@@ -103,7 +105,7 @@ type TextRule struct {
 
 // Scope is the entity that owns a stash.
 type Scope struct {
-	Kind string // project, environment, instance, or deployment
+	Kind string // project, environment, instance, deployment, or connection
 	ID   string
 }
 
@@ -279,6 +281,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 	n := 0
 	for _, k := range []struct{ kind, src string }{
 		{"project", s.Project}, {"environment", s.Environment}, {"instance", s.Instance}, {"deployment", s.Deployment},
+		{"connection", s.Connection},
 	} {
 		if k.src != "" {
 			kind, src = k.kind, k.src
@@ -290,7 +293,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 		kind, src = "instance", defaultStashQuery
 	case 1:
 	default:
-		return "", nil, errors.New("stash takes one of project, environment, instance, or deployment")
+		return "", nil, errors.New("stash takes one of project, environment, instance, deployment, or connection")
 	}
 	code, err := compileQuery(src)
 	if err != nil {
@@ -301,7 +304,7 @@ func (s StashTarget) compile() (string, *gojq.Code, error) {
 
 // stashSource is the text of the stash query.
 func (m *Metric) stashSource() string {
-	for _, s := range []string{m.Stash.Project, m.Stash.Environment, m.Stash.Instance, m.Stash.Deployment} {
+	for _, s := range []string{m.Stash.Project, m.Stash.Environment, m.Stash.Instance, m.Stash.Deployment, m.Stash.Connection} {
 		if s != "" {
 			return s
 		}

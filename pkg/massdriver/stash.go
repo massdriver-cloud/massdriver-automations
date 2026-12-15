@@ -17,9 +17,9 @@ var (
 
 // StashEntry is one stash entry to set.
 type StashEntry struct {
-	// Scope is the kind of entity that owns the stash: project, environment, instance, or deployment.
+	// Scope is the kind of entity that owns the stash: project, environment, instance, deployment, or connection.
 	Scope string
-	// ID is the entity's ID. A deployment ID is a UUID.
+	// ID is the entity's ID. A deployment or connection ID is a UUID.
 	ID     string
 	Key    string
 	Format string // TEXT or JSON

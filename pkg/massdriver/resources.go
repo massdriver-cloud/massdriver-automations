@@ -7,8 +7,12 @@ import (
 	"errors"
 )
 
-//go:embed queries/resources.graphql
-var resourcesQuery string
+var (
+	//go:embed queries/resources.graphql
+	resourcesQuery string
+	//go:embed queries/instance_connections.graphql
+	instanceConnectionsQuery string
+)
 
 // maxResourcePages bounds one list, so a filter that matches far more than expected does not page forever.
 const maxResourcePages = 50
@@ -26,6 +30,27 @@ type Resource struct {
 	// Instance is the instance that produced the resource. It is nil for an imported resource, and for one from a
 	// project the service account cannot view.
 	Instance *ResourceInstance `json:"instance"`
+	// Connections are the IDs of the connections that consume the resource: the lines that leave its instance from
+	// this resource, in every project the service account can view.
+	Connections []string `json:"-"`
+}
+
+// connectionsPage is the first page of a connections field.
+type connectionsPage struct {
+	Items []struct {
+		ID string `json:"id"`
+	} `json:"items"`
+}
+
+func (p *connectionsPage) ids() []string {
+	if p == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(p.Items))
+	for _, it := range p.Items {
+		ids = append(ids, it.ID)
+	}
+	return ids
 }
 
 // ResourceInstance is the instance that produced a resource, with the identifiers of its environment, project, and
@@ -56,8 +81,9 @@ func (c *Client) ResourcesOfType(ctx context.Context, resourceType string) ([]Re
 				} `json:"cursor"`
 				Items []struct {
 					Resource
-					Payload    json.RawMessage `json:"payload"`
-					Attributes json.RawMessage `json:"attributes"`
+					Payload     json.RawMessage  `json:"payload"`
+					Attributes  json.RawMessage  `json:"attributes"`
+					Connections *connectionsPage `json:"connections"`
 				} `json:"items"`
 			} `json:"resources"`
 		}
@@ -71,6 +97,7 @@ func (c *Client) ResourcesOfType(ctx context.Context, resourceType string) ([]Re
 		}
 		for _, it := range data.Resources.Items {
 			r := it.Resource
+			r.Connections = it.Connections.ids()
 			if r.Payload, err = decodeMap(it.Payload); err != nil {
 				return nil, err
 			}
@@ -84,6 +111,30 @@ func (c *Client) ResourcesOfType(ctx context.Context, resourceType string) ([]Re
 		}
 	}
 	return nil, ErrTooManyResources
+}
+
+// ConnectionsFrom returns the IDs of the connections that leave an instance: every line from a resource it produced.
+func (c *Client) ConnectionsFrom(ctx context.Context, instanceID string) ([]string, error) {
+	var data struct {
+		Instance *struct {
+			Resources []struct {
+				Resource struct {
+					Connections *connectionsPage `json:"connections"`
+				} `json:"resource"`
+			} `json:"resources"`
+		} `json:"instance"`
+	}
+	if err := c.Do(ctx, instanceConnectionsQuery, map[string]any{"org": c.OrganizationID, "id": instanceID}, &data); err != nil {
+		return nil, err
+	}
+	if data.Instance == nil {
+		return nil, nil
+	}
+	var ids []string
+	for _, r := range data.Instance.Resources {
+		ids = append(ids, r.Resource.Connections.ids()...)
+	}
+	return ids, nil
 }
 
 // decodeMap reads a Map field, which arrives as an object, as a JSON-encoded string, or as null.

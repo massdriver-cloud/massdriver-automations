@@ -1,0 +1,13 @@
+query InstanceConnections($org: ID!, $id: ID!) {
+  instance(organizationId: $org, id: $id) {
+    resources {
+      resource {
+        connections(cursor: {limit: 100}) {
+          items {
+            id
+          }
+        }
+      }
+    }
+  }
+}

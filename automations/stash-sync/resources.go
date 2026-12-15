@@ -197,27 +197,31 @@ func (m *Metric) query(cloudID string) (Query, error) {
 	return nil, nil
 }
 
-// ruleFor runs the metric's jq queries on a resource.
-func (m *Metric) ruleFor(ctx context.Context, r massdriver.Resource) (rule, error) {
+// rulesFor runs the metric's jq queries on a resource: one rule for each stash the stash query returns.
+func (m *Metric) rulesFor(ctx context.Context, r massdriver.Resource) ([]rule, error) {
 	in, err := queryInput(r)
 	if err != nil {
-		return rule{}, err
+		return nil, err
 	}
-	id, err := runQuery(ctx, m.stashQuery, in)
+	ids, err := runQueryAll(ctx, m.stashQuery, in)
 	if err != nil {
-		return rule{}, fmt.Errorf("stash: %w", err)
+		return nil, fmt.Errorf("stash: %w", err)
 	}
 	var cloudID string
 	if m.cloudID != nil {
 		if cloudID, err = runQuery(ctx, m.cloudID, in); err != nil {
-			return rule{}, fmt.Errorf("cloud_id: %w", err)
+			return nil, fmt.Errorf("cloud_id: %w", err)
 		}
 	}
 	q, err := m.query(cloudID)
 	if err != nil {
-		return rule{}, err
+		return nil, err
 	}
-	return rule{scope: Scope{Kind: m.stashKind, ID: id}, metric: m, query: q, value: fill(m.Value, cloudID)}, nil
+	rules := make([]rule, 0, len(ids))
+	for _, id := range ids {
+		rules = append(rules, rule{scope: Scope{Kind: m.stashKind, ID: id}, metric: m, query: q, value: fill(m.Value, cloudID)})
+	}
+	return rules, nil
 }
 
 func compileQuery(src string) (*gojq.Code, error) {
@@ -238,6 +242,34 @@ func runQuery(ctx context.Context, code *gojq.Code, input any) (string, error) {
 	if !ok {
 		return "", errNoValue
 	}
+	return queryText(v)
+}
+
+// runQueryAll returns every result of a query as text. Empty results are left out; none at all is errNoValue.
+func runQueryAll(ctx context.Context, code *gojq.Code, input any) ([]string, error) {
+	var out []string
+	iter := code.RunWithContext(ctx, input)
+	for {
+		v, ok := iter.Next()
+		if !ok {
+			break
+		}
+		s, err := queryText(v)
+		if errors.Is(err, errNoValue) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 {
+		return nil, errNoValue
+	}
+	return out, nil
+}
+
+func queryText(v any) (string, error) {
 	switch v := v.(type) {
 	case error:
 		return "", v
@@ -257,7 +289,7 @@ func runQuery(ctx context.Context, code *gojq.Code, input any) (string, error) {
 }
 
 // queryInput is a resource as the jq queries see it:
-// {id, name, field, payload, attributes, instance: {id, environment: {id, project: {id}}, component: {id}}}.
+// {id, name, field, payload, attributes, instance: {id, environment: {id, project: {id}}, component: {id}}, connections: [id]}.
 func queryInput(r massdriver.Resource) (map[string]any, error) {
 	var instance any
 	if r.Instance != nil {
@@ -269,8 +301,12 @@ func queryInput(r massdriver.Resource) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	connections := make([]any, 0, len(r.Connections))
+	for _, id := range r.Connections {
+		connections = append(connections, id)
+	}
 	return map[string]any{"id": r.ID, "name": r.Name, "field": r.Field, "payload": orEmpty(r.Payload),
-		"attributes": orEmpty(r.Attributes), "instance": instance}, nil
+		"attributes": orEmpty(r.Attributes), "instance": instance, "connections": connections}, nil
 }
 
 func orEmpty(m map[string]any) map[string]any {
@@ -300,9 +336,11 @@ func resolve(ctx context.Context, cfg *Config, api Resources) ([]*group, error) 
 		at := fmt.Sprintf("metrics[%d]", i)
 		added := 0
 		for _, res := range resources {
-			r, err := m.ruleFor(ctx, res)
-			if err == nil {
-				err = gr.add(r, at)
+			rules, err := m.rulesFor(ctx, res)
+			for _, r := range rules {
+				if err = gr.add(r, at); err != nil {
+					break
+				}
 			}
 			attrs := []any{"metric", at, "resource_type", m.ResourceType, "resource", res.ID, "key", m.Key}
 			switch {
